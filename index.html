@@ -73,43 +73,50 @@ button{cursor:pointer}
 .phead h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em}
 .pbody{flex:1;overflow-y:auto;padding:0 16px 16px;overscroll-behavior:contain}
 .leftcol{display:flex;flex-direction:column;gap:12px;min-height:0}
-#panelCal{flex:1}
-#panelPhoto{flex:0 0 36%;position:relative;background:#222}
+#panelCal{flex:1;cursor:pointer}
+#panelPhoto{flex:0 0 36%;position:relative;background:#222;cursor:pointer}
+#panelMonth,.backbtn{display:none}
+.ptitle{border:0;background:none;padding:4px 6px 4px 0;display:flex;align-items:center;gap:6px;color:inherit;min-height:44px}
+.ptitle svg{width:18px;height:18px;color:var(--muted)}
 @media (min-width:760px){
   .grid{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
   .mnav{display:none!important}
   #panelWx{display:none}
   #panelWx.open{display:flex;position:fixed;z-index:30;inset:6vh 8vw;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .grid[data-view=list],.grid[data-view=cal]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .grid[data-view=list] .leftcol,.grid[data-view=cal] .leftcol,.grid[data-view=cal] #panelList{display:none}
+  .grid[data-view=list] #panelList{grid-column:1/-1;grid-row:1}
+  .grid[data-view=cal] #panelMonth{display:flex;grid-column:1/-1;grid-row:1}
+  .grid[data-view=list] .backbtn,.grid[data-view=cal] .backbtn{display:grid}
+  .grid[data-view=list] .ptitle svg{display:none}
 }
 @media (min-width:760px) and (orientation:portrait){
-  .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1.25fr) minmax(0,1fr)}
-  #panelList{grid-column:1/3;grid-row:1}
-  .leftcol{grid-column:1/3;grid-row:2;flex-direction:row}
+  .grid[data-view=dash]{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1.25fr) minmax(0,1fr)}
+  .grid[data-view=dash] #panelList{grid-column:1/3;grid-row:1}
+  .grid[data-view=dash] .leftcol{grid-column:1/3;grid-row:2;flex-direction:row}
   #panelCal{flex:1.2}#panelPhoto{flex:1}
   .fstrip .fday:nth-child(n+4){display:none}
 }
 @media (max-width:759px){
-  body{overflow:hidden}
-  #app{gap:10px}
-  .top{gap:8px}
-  #time{font-size:34px}#date{font-size:14px;margin-top:3px}
-  .fstrip{display:none}
-  .wxbtn{margin-left:auto}
-  #setBtn{display:none}
+  #app{gap:8px}
+  .top{padding:2px 4px 0}
+  #time,.wxbtn,.fstrip,#setBtn{display:none}
+  #date{font-size:24px;font-weight:800;color:var(--ink);margin:0;letter-spacing:-.01em}
   .grid{display:block;padding-bottom:0;overflow:hidden;position:relative}
   .grid>.panel,.leftcol{display:none;height:100%}
-  .grid[data-view=list] #panelList,.grid[data-view=cal] .leftcol,.grid[data-view=wx] #panelWx{display:flex}
-  .grid[data-view=cal] #panelPhoto{display:none}
+  .grid[data-view=list] #panelList,.grid[data-view=cal] #panelMonth{display:flex}
+  .ptitle svg{display:none}
+  .wideonly{display:none!important}
   .mnav{display:flex;flex:none;background:var(--panel);margin:0 -14px;padding:6px 8px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
   .mnav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--muted);padding:6px 0;min-height:48px}
   .mnav button svg{width:24px;height:24px}
   .mnav button.on{color:var(--accent)}
 }
 </style>
-  <main class="grid" id="grid" data-view="list">
+  <main class="grid" id="grid" data-view="dash">
     <div class="leftcol">
       <section class="panel" id="panelCal">
-        <div class="phead"><h2>Calendar</h2><span class="sub" id="calSub"></span></div>
+        <div class="phead"><h2>Calendar</h2><span class="sub" id="calSub"></span><span class="sub" style="margin-left:auto">Tap to open</span></div>
         <div class="pbody" id="agenda"></div>
       </section>
       <section class="panel" id="panelPhoto" aria-label="Photos"><div class="fader" id="tileFader"></div><div class="phcap" id="phCap"></div></section>
@@ -147,13 +154,72 @@ button{cursor:pointer}
 
     <section class="panel" id="panelList">
       <div class="phead">
-        <h2>List</h2>
+        <button class="iconbtn sm backbtn" data-back aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><button class="ptitle" id="listTitle" aria-label="Open the full list"><h2>List</h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
         <div class="tabs" id="tabs" role="tablist">
           <button data-tab="all" class="on">All</button><button data-tab="shopping">Shopping</button><button data-tab="todo">To do</button>
         </div>
         <button class="addbtn" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
       </div>
       <div class="pbody" id="listBody"></div>
+    </section>
+
+<style>
+#panelMonth .phead{flex-wrap:wrap;row-gap:8px}
+#cvTitle{white-space:nowrap}
+.cvnav{display:flex;gap:6px;align-items:center;margin-left:auto}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
+.seg.sm button{min-height:40px;padding:6px 14px;font-size:14px}
+.cvbody{flex:1;min-height:0;overflow-y:auto;padding:0 16px 16px;touch-action:pan-y;overscroll-behavior:contain;display:flex;flex-direction:column}
+.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;flex:1;min-height:420px}
+.mdow{background:var(--panel);font-size:12px;font-weight:800;color:var(--muted);text-align:center;padding:6px 0}
+.mcell{background:var(--panel);border:0;text-align:left;padding:4px 5px;display:flex;flex-direction:column;gap:2px;overflow:hidden;min-height:0;align-items:stretch;font:inherit;color:inherit}
+.mcell:hover{background:var(--panel2)}
+.mcell.other{background:var(--panel2)}.mcell.other .mnum{color:var(--muted)}
+.mnum{font-weight:700;font-size:14px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;flex:none}
+.mcell.today .mnum{background:var(--accent);color:#fff}
+.mcell.sel{box-shadow:inset 0 0 0 2px var(--ink)}
+.mevs{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mev{display:block;font-size:12px;font-weight:600;line-height:1.35;padding:1px 6px;border-radius:5px;border-left:3px solid var(--c);background:var(--panel2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mev b{font-weight:800}
+.mev.ad{background:var(--c);color:#fff;border-left:0}
+.mev.due{border:1.5px dashed var(--amber);color:var(--amber);background:none}
+.mmore{font-size:11px;font-weight:700;color:var(--muted);padding-left:4px}
+.dots{display:flex;gap:3px;justify-content:center;min-height:6px}
+.dots i{width:6px;height:6px;border-radius:50%}
+.dots i.duedot{border:1.5px solid var(--amber)}
+.dayv{max-width:900px;width:100%}
+.dayv .ev{grid-template-columns:5px 84px minmax(0,1fr);padding:12px 0}
+.dayv .ev .n{font-size:19px}.dayv .ev .t{font-size:16px}
+.ev.tap{cursor:pointer}
+.adchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.adchip{background:var(--c);color:#fff;font-weight:700;border-radius:9px;padding:8px 12px;font-size:14px;border:0;min-height:40px}
+.dsec{font-size:13px;font-weight:800;color:var(--muted);margin:16px 0 4px;display:flex;align-items:center;gap:6px}
+.dsec svg{width:15px;height:15px}
+.linkbtn{border:0;background:none;color:var(--accent);font-weight:700;padding:6px 0;font-size:14px}
+.mday{margin-top:6px}
+@media (max-width:759px){
+  #panelMonth .phead{padding:10px 12px 8px}
+  #cvTitle{font-size:19px;flex:1 1 55%}
+  #cvAdd{order:2}
+  .cvnav{order:3;margin-left:0}
+  #cvMode{order:4;margin-left:auto}
+  .cvbody{padding:0 12px 12px}
+  .mgrid{flex:none;min-height:0;grid-template-rows:auto repeat(6,46px)}
+  .mcell{align-items:center;padding:3px 0;gap:3px}
+  .mnum{font-size:15px;width:30px;height:30px}
+  .dayv .ev{grid-template-columns:5px 66px minmax(0,1fr)}
+  .dayv .ev .n{font-size:17px}
+}
+</style>
+    <section class="panel" id="panelMonth" aria-label="Calendar">
+      <div class="phead">
+        <button class="iconbtn sm backbtn" data-back aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 id="cvTitle">Calendar</h2>
+        <div class="cvnav"><button class="iconbtn sm" id="cvPrev" aria-label="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><button class="btn sm" id="cvToday">Today</button><button class="iconbtn sm" id="cvNext" aria-label="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
+        <div class="seg sm" id="cvMode"><button type="button" data-v="month">Month</button><button type="button" data-v="day">Day</button></div>
+        <button class="addbtn" id="cvAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
+      </div>
+      <div class="cvbody" id="cvBody"></div>
     </section>
 
 <style>
@@ -225,7 +291,6 @@ button{cursor:pointer}
   <nav class="mnav hidden" id="mnav">
     <button data-view="list" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>List</button>
     <button data-view="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</button>
-    <button data-view="wx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="3.2"/><path d="M8 2.5v1.2M2.5 9h1.2M4.1 5.1l.9.9M11.9 5.1l-.9.9"/><path d="M9 20h8.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 9 20z"/></svg>Weather</button>
     <button data-view="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings</button>
   </nav>
 </div>
@@ -259,11 +324,15 @@ textarea.inp{min-height:70px;resize:vertical}
 .sheetfoot{display:flex;gap:8px;margin-top:20px}
 .sheetfoot .sp{flex:1}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}
+.evrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+#evTimes{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.adsw{display:flex;align-items:center;gap:8px;font-weight:700}
+.tl span{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}
 </style>
 <div class="overlay" id="addOv">
   <form class="sheet" id="addForm" autocomplete="off">
     <h2 id="addTitle">Add to the list</h2>
-    <div class="seg big" id="fType"><button type="button" data-v="shopping">Shopping</button><button type="button" data-v="todo">To do</button></div>
+    <div class="seg big" id="fType"><button type="button" data-v="shopping">Shopping</button><button type="button" data-v="todo">To do</button><button type="button" data-v="event">Event</button></div>
     <label class="fld"><span id="fTextL">What do you need?</span><input class="inp" id="fText" maxlength="120" required></label>
     <div id="shopOnly">
       <div class="fld"><span>Type</span><div class="seg" id="fKind"><button type="button" data-v="Groceries">Groceries</button><button type="button" data-v="Supplies">Supplies</button></div></div>
@@ -271,12 +340,21 @@ textarea.inp{min-height:70px;resize:vertical}
       <datalist id="storeList"></datalist>
       <div class="chips" id="storeChips"></div>
     </div>
+    <div id="eventOnly" class="hidden">
+      <label class="fld"><span>Calendar</span><select class="inp" id="fCal"></select></label>
+      <div class="fld"><span>When?</span>
+        <div class="evrow"><input class="inp" type="date" id="fEDate" aria-label="Date"><label class="adsw"><input type="checkbox" class="sw" id="fAllDay">All day</label></div>
+        <div class="evrow" id="evTimes" style="margin-top:8px"><label class="tl"><span>Starts</span><input class="inp" type="time" id="fStart"></label><label class="tl"><span>Ends</span><input class="inp" type="time" id="fEnd"></label></div>
+      </div>
+      <label class="fld"><span>Where? <em style="font-weight:500;font-style:normal">(optional)</em></span><input class="inp" id="fLoc" maxlength="200" placeholder="e.g. Windsor pool"></label>
+    </div>
     <label class="fld"><span id="fNotesL">Details (optional)</span><textarea class="inp" id="fNotes" maxlength="400"></textarea></label>
-    <div class="fld"><span>When? <em style="font-weight:500;font-style:normal">(optional – adds a reminder)</em></span>
+    <div class="fld" id="dueWrap"><span>When? <em style="font-weight:500;font-style:normal">(optional – adds a reminder)</em></span>
       <div class="chips" id="dueChips"></div>
       <div class="duerow" style="margin-top:8px"><input class="inp" type="date" id="fDate" aria-label="Date"><input class="inp" type="time" id="fTime" aria-label="Time (optional)"><button type="button" class="btn" id="fClearDue">Clear</button></div>
     </div>
-    <div class="fld" id="remindWrap"><span>Remind</span><div class="chips" id="peopleChips"></div><div class="hint" id="remindHint"></div></div>
+    <div class="fld" id="remindWrap"><span id="remindL">Remind</span><div class="chips" id="peopleChips"></div><div class="hint" id="remindHint"></div></div>
+    <p class="hint hidden" id="roNote">This is a repeating event, so it can only be changed in Google Calendar.</p>
     <div class="sheetfoot"><button type="button" class="btn danger hidden" id="fDelete">Delete</button><span class="sp"></span><button type="button" class="btn" id="fCancel">Cancel</button><button type="submit" class="btn primary" id="fSave">Add</button></div>
   </form>
 </div>
@@ -533,6 +611,7 @@ function renderList(){
     }
   }
   $('#listBody').innerHTML=h;fitCols();
+  if($('#grid').dataset.view==='cal')drawCal(CV.cache.get(cvKey()));
 }
 function emptyMsg(t){return `<div class="listempty"><b>${t==='shopping'?'Nothing to buy':t==='todo'?'All done':'The list is empty'}</b>Tap Add to put something on the list.</div>`}
 function fitCols(){const l=$('#lcols');if(l)l.classList.toggle('two',$('#listBody').clientWidth>600)}
@@ -555,8 +634,8 @@ function renderAgenda(){
     const list=evs.filter(e=>{if(e.allDay){return e.start<=key&&key<(e.end||e.start)||e.start===key}return ymd(new Date(e.start))===key}).sort((a,b)=>(a.allDay?0:1)-(b.allDay?0:1)||String(a.start).localeCompare(String(b.start)));
     if(!list.length&&i>1)continue;
     const name=i===0?'Today':i===1?'Tomorrow':DAYS[d.getDay()];
-    h+=`<div class="dayh ${i===0?'today':''}">${name}<span>${i<2?DAYS[d.getDay()].slice(0,3)+' ':''}${d.getDate()} ${MON[d.getMonth()]}</span></div>`;
-    h+=list.length?list.map(e=>{const st=new Date(e.start),past=!e.allDay&&new Date(e.end||e.start)<now;return `<div class="ev ${past?'past':''}"><i style="background:${esc(e.color||'#888')}"></i><div class="t">${e.allDay?'All day':fmtTime(st)}</div><div><div class="n">${esc(e.title||'(No title)')}</div><div class="c">${esc(e.cal||'')}${e.location?' · '+esc(e.location):''}</div></div></div>`}).join(''):'<div class="empty">Nothing on.</div>';
+    h+=`<div class="dayh ${i===0?'today':''}" data-day="${key}">${name}<span>${i<2?DAYS[d.getDay()].slice(0,3)+' ':''}${d.getDate()} ${MON[d.getMonth()]}</span></div>`;
+    h+=list.length?list.map(e=>{const st=new Date(e.start),past=!e.allDay&&new Date(e.end||e.start)<now;return `<div class="ev ${past?'past':''}" data-day="${key}"><i style="background:${esc(e.color||'#888')}"></i><div class="t">${e.allDay?'All day':fmtTime(st)}</div><div><div class="n">${esc(e.title||'(No title)')}</div><div class="c">${esc(e.cal||'')}${e.location?' · '+esc(e.location):''}</div></div></div>`}).join(''):'<div class="empty">Nothing on.</div>';
   }
   $('#agenda').innerHTML=h||'<div class="empty">No events in the next two weeks.</div>';
   $('#calSub').textContent='Next 2 weeks'+(dev.demo?' · sample':'');
@@ -690,7 +769,8 @@ function renderSlideOverlay(){
   if(due)parts.push(due+' due today');if(shop)parts.push(shop+' on the shopping list');
   $('#ssUp').textContent=parts.join('  ·  ');
 }
-setInterval(()=>{if(dev.fridge&&!$('#ss').classList.contains('open')&&!anyOpen()&&(S.photos.length||S.weather)&&Date.now()-lastInput>(+dev.idleMin||3)*60000)startSS()},5000);
+setInterval(()=>{const idle=Date.now()-lastInput;if(isPhone()||!dev.fridge||anyOpen()||$('#ss').classList.contains('open'))return;if($('#grid').dataset.view!=='dash'&&idle>120000)setView('dash');if((S.photos.length||S.weather)&&idle>(+dev.idleMin||3)*60000)startSS()},5000);
+$('#panelPhoto').addEventListener('click',()=>startSS());
 
 /* ---------- wake lock (fridge mode) ---------- */
 let wl=null;
@@ -707,48 +787,89 @@ function showBanner(m){const b=$('#banner');b.innerHTML='';const s=document.crea
 function hideBanner(){if(!dev.demo)$('#banner').classList.add('hidden')}
 function demoBanner(){if(dev.demo){const b=$('#banner');b.innerHTML='<span>Sample data – nothing here is real.</span><button id="bConn">Connect</button>';b.classList.remove('hidden');$('#bConn').onclick=()=>openSettings()}}
 
-/* ---------- add / edit sheet ---------- */
-let editing=null,fType='shopping',fKind='Groceries',fPeople=[];
+/* ---------- add / edit sheet (list items + calendar events) ---------- */
+let editing=null,editingEv=null,fType='shopping',fKind='Groceries',fPeople=[],delArm=0;
 function setSeg(el,v){$$(el+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
-function openAdd(it){
-  editing=it||null;fType=it?(it.type==='shopping'?'shopping':'todo'):(S.tab==='todo'?'todo':'shopping');fKind=it&&it.kind||'Groceries';fPeople=it&&it.people?it.people.slice():[];
-  $('#fText').value=it?it.text:'';$('#fStore').value=it&&it.store||'';$('#fNotes').value=it&&it.notes||'';
+const hhmm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+function defaultCal(){const cs=S.calendars||[];const d=S.settings.defaultCalendar;if(d&&cs.some(c=>c.id===d))return d;const p=cs.find(c=>c.primary)||cs.find(c=>c.owned)||cs[0];return p?p.id:''}
+function calOptions(sel){const cs=(S.calendars||[]).filter(c=>c.selected||c.owned||c.id===sel);if(!cs.length)return '<option value="">Household calendar</option>';return cs.map(c=>opt(c.id,c.name,sel)).join('')}
+function openAdd(it,o){
+  o=o||{};editing=it||null;editingEv=o.ev||null;delArm=0;const ev=editingEv;
+  fType=ev||o.type==='event'?'event':it?(it.type==='shopping'?'shopping':'todo'):(o.type||(S.tab==='todo'?'todo':'shopping'));
+  fKind=it&&it.kind||'Groceries';
+  fPeople=it&&it.people?it.people.slice():ev?S.people.filter(p=>p.email&&(ev.guests||[]).indexOf(p.email.toLowerCase())>=0).map(p=>p.id):[];
+  $('#fText').value=it?it.text:ev?ev.title:'';$('#fStore').value=it&&it.store||'';$('#fNotes').value=it?(it.notes||''):ev?(ev.notes||''):'';
   const p=it&&it.due?it.due.split('T'):['',''];$('#fDate').value=p[0]||'';$('#fTime').value=p[1]||'';
-  $('#addTitle').textContent=it?'Edit item':'Add to the list';$('#fSave').textContent=it?'Save':'Add';$('#fDelete').classList.toggle('hidden',!it);
+  const d=o.date||ymd(new Date());
+  if(ev){const st=ev.allDay?parseLocal(ev.start):new Date(ev.start),en=ev.allDay?null:new Date(ev.end);$('#fEDate').value=ev.allDay?ev.start:ymd(st);$('#fAllDay').checked=!!ev.allDay;$('#fStart').value=ev.allDay?'09:00':hhmm(st);$('#fEnd').value=ev.allDay?'10:00':hhmm(en);$('#fLoc').value=ev.location||''}
+  else{$('#fEDate').value=d;$('#fAllDay').checked=false;const h=d===ymd(new Date())?Math.min(22,new Date().getHours()+1):9;$('#fStart').value=pad(h)+':00';$('#fEnd').value=pad(h+1)+':00';$('#fLoc').value=''}
+  $('#fCal').innerHTML=calOptions(ev?ev.calId:defaultCal());
+  const ro=!!(ev&&ev.recurring);
+  $$('#addForm .inp').forEach(x=>{x.disabled=ro});$('#fAllDay').disabled=ro;
+  $('#roNote').classList.toggle('hidden',!ro);$('#fSave').classList.toggle('hidden',ro);
+  $('#fType').classList.toggle('hidden',!!(it||ev));
+  $('#addTitle').textContent=ev?(ro?'Repeating event':'Edit event'):it?'Edit item':(fType==='event'?'Add to '+(o.date?DAYS[parseLocal(o.date).getDay()]+' '+parseLocal(o.date).getDate()+' '+MON[parseLocal(o.date).getMonth()]:'the calendar'):'Add to the list');
+  $('#fSave').textContent=(it||ev)?'Save':'Add';$('#fCancel').textContent=ro?'Close':'Cancel';
+  $('#fDelete').textContent='Delete';$('#fDelete').classList.toggle('hidden',!(it||ev)||ro);
   const stores=Array.from(new Set((S.settings.stores||DEFAULT_STORES).concat(S.items.map(i=>i.store).filter(Boolean))));
   $('#storeList').innerHTML=stores.map(s=>`<option value="${esc(s)}">`).join('');
   $('#storeChips').innerHTML=stores.map(s=>`<button type="button" data-store="${esc(s)}">${esc(s)}</button>`).join('');
   const sat=addDays(new Date(),(6-new Date().getDay()+7)%7||7);
   $('#dueChips').innerHTML=[['Today',new Date()],['Tomorrow',addDays(new Date(),1)],['Saturday',sat],['Next week',addDays(new Date(),7)]].map(c=>`<button type="button" data-date="${ymd(c[1])}">${c[0]}</button>`).join('');
-  syncForm();$('#addOv').classList.add('open');setTimeout(()=>$('#fText').focus(),60);
+  if(o.date&&fType!=='event'){$('#fDate').value=o.date}
+  syncForm();$('#addOv').classList.add('open');if(!ro&&!isPhone())setTimeout(()=>$('#fText').focus(),60);
 }
 function syncForm(){
+  const isEv=fType==='event';
   setSeg('#fType',fType);setSeg('#fKind',fKind);
   $('#shopOnly').classList.toggle('hidden',fType!=='shopping');
-  $('#fTextL').textContent=fType==='shopping'?'What do you need?':'What needs doing?';
-  $('#fText').placeholder=fType==='shopping'?(fKind==='Supplies'?'e.g. Sugar soap':'e.g. Milk'):'e.g. Book the car service';
-  $('#fNotesL').textContent=fType==='shopping'?'Details (optional)':'Details';
-  $('#fNotes').placeholder=fType==='shopping'?'e.g. 2L full cream, or brand/size':'What is it? Anything people need to know';
+  $('#eventOnly').classList.toggle('hidden',!isEv);$('#dueWrap').classList.toggle('hidden',isEv);
+  $('#evTimes').classList.toggle('hidden',$('#fAllDay').checked);
+  $('#fTextL').textContent=isEv?'What\'s on?':fType==='shopping'?'What do you need?':'What needs doing?';
+  $('#fText').placeholder=isEv?'e.g. Swimming lessons':fType==='shopping'?(fKind==='Supplies'?'e.g. Sugar soap':'e.g. Milk'):'e.g. Book the car service';
+  $('#fNotesL').textContent=isEv?'Notes (optional)':fType==='shopping'?'Details (optional)':'Details';
+  $('#fNotes').placeholder=isEv?'Anything people need to know':fType==='shopping'?'e.g. 2L full cream, or brand/size':'What is it? Anything people need to know';
   $$('#storeChips button').forEach(b=>b.classList.toggle('on',b.dataset.store.toLowerCase()===$('#fStore').value.trim().toLowerCase()));
   $$('#dueChips button').forEach(b=>b.classList.toggle('on',b.dataset.date===$('#fDate').value));
-  const hasDue=!!$('#fDate').value;$('#remindWrap').classList.toggle('hidden',!hasDue);
-  $('#peopleChips').innerHTML=S.people.length?S.people.map(p=>`<button type="button" class="pchip ${fPeople.indexOf(p.id)>=0?'on':''}" data-person="${esc(p.id)}"><span class="av" style="background:${esc(p.color)}">${esc((p.name||'?').charAt(0).toUpperCase())}</span>${esc(p.name)}</button>`).join(''):'<span class="hint">Add people in Settings to send reminders.</span>';
-  const m=S.settings.reminderMethod||'both';const how=m==='email'?'an email':m==='calendar'?'a Google Calendar invite':'a calendar invite and an email';
-  $('#remindHint').textContent=fPeople.length?'Only the people ticked get '+how+(($('#fTime').value)?' at that time.':' on the morning of that day.'):'No one selected – it will just show on the list.';
+  const hasDue=!!$('#fDate').value;$('#remindWrap').classList.toggle('hidden',!isEv&&!hasDue);
+  $('#remindL').textContent=isEv?'Invite':'Remind';
+  $('#peopleChips').innerHTML=S.people.length?S.people.map(p=>`<button type="button" class="pchip ${fPeople.indexOf(p.id)>=0?'on':''}" data-person="${esc(p.id)}"><span class="av" style="background:${esc(p.color)}">${esc((p.name||'?').charAt(0).toUpperCase())}</span>${esc(p.name)}</button>`).join(''):'<span class="hint">Add people in Settings to send reminders and invites.</span>';
+  if(isEv)$('#remindHint').textContent=fPeople.length?'Each person ticked gets a Google Calendar invite.':'No one invited – it just goes on the calendar.';
+  else{const m=S.settings.reminderMethod||'both';const how=m==='email'?'an email':m==='calendar'?'a Google Calendar invite':'a calendar invite and an email';
+  $('#remindHint').textContent=fPeople.length?'Only the people ticked get '+how+(($('#fTime').value)?' at that time.':' on the morning of that day.'):'No one selected – it will just show on the list.'}
 }
-$('#fType').addEventListener('click',e=>{const b=e.target.closest('button');if(b){fType=b.dataset.v;syncForm()}});
+$('#fType').addEventListener('click',e=>{const b=e.target.closest('button');if(b){fType=b.dataset.v;if(fType==='event'&&!$('#fEDate').value)$('#fEDate').value=ymd(new Date());syncForm()}});
 $('#fKind').addEventListener('click',e=>{const b=e.target.closest('button');if(b){fKind=b.dataset.v;syncForm()}});
 $('#storeChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const cur=$('#fStore').value.trim().toLowerCase()===b.dataset.store.toLowerCase();$('#fStore').value=cur?'':b.dataset.store;syncForm()});
 $('#fStore').addEventListener('input',syncForm);
 $('#dueChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('#fDate').value=$('#fDate').value===b.dataset.date?'':b.dataset.date;syncForm()});
 $('#fDate').addEventListener('change',syncForm);$('#fTime').addEventListener('change',()=>{if($('#fTime').value&&!$('#fDate').value)$('#fDate').value=ymd(new Date());syncForm()});
+$('#fAllDay').addEventListener('change',syncForm);
+$('#fStart').addEventListener('change',()=>{const a=$('#fStart').value,b=$('#fEnd').value;if(a&&(!b||b<=a)){const h=Math.min(23,+a.slice(0,2)+1);$('#fEnd').value=pad(h)+a.slice(2)}});
 $('#fClearDue').onclick=()=>{$('#fDate').value='';$('#fTime').value='';fPeople=[];syncForm()};
-$('#peopleChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.person;fPeople=fPeople.indexOf(id)>=0?fPeople.filter(x=>x!==id):fPeople.concat(id);syncForm()});
-function closeAdd(){$('#addOv').classList.remove('open');editing=null}
+$('#peopleChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||(editingEv&&editingEv.recurring))return;const id=b.dataset.person;fPeople=fPeople.indexOf(id)>=0?fPeople.filter(x=>x!==id):fPeople.concat(id);syncForm()});
+function closeAdd(){$('#addOv').classList.remove('open');editing=null;editingEv=null;$$('#addForm .inp').forEach(x=>{x.disabled=false});$('#fAllDay').disabled=false}
 $('#fCancel').onclick=closeAdd;$('#addOv').addEventListener('click',e=>{if(e.target.id==='addOv')closeAdd()});
-$('#fDelete').onclick=()=>{const id=editing.id;closeAdd();tickOff(id)};
+$('#fDelete').onclick=async()=>{
+  if(editing){const id=editing.id;closeAdd();tickOff(id);return}
+  if(!editingEv)return;
+  if(!delArm){delArm=1;$('#fDelete').textContent='Tap again to delete';return}
+  const ev=editingEv;closeAdd();
+  try{await api('deleteEvent',{calId:ev.calId,id:ev.id});toast('Deleted “'+ev.title+'”');afterEventChange()}catch(err){toast(err.message)}
+};
+function afterEventChange(){CV.cache.clear();loadEvents();if($('#grid').dataset.view==='cal')renderCal(true)}
+async function saveEvent(text){
+  const ev={calId:$('#fCal').value,title:text,allDay:$('#fAllDay').checked,date:$('#fEDate').value||ymd(new Date()),start:$('#fStart').value||'09:00',end:$('#fEnd').value||'',location:$('#fLoc').value.trim(),notes:$('#fNotes').value.trim(),people:fPeople.slice()};
+  const old=editingEv;$('#fSave').disabled=true;
+  try{
+    if(old)await api('updateEvent',{calId:old.calId,id:old.id,event:ev});else await api('addEvent',{event:ev});
+    closeAdd();toast(old?'Event updated':'Added “'+text+'” to the calendar'+(ev.people.length?' – invites sent':''));afterEventChange();
+  }catch(err){toast(err.message)}
+  $('#fSave').disabled=false;
+}
 $('#addForm').addEventListener('submit',async e=>{
   e.preventDefault();const text=$('#fText').value.trim();if(!text){$('#fText').focus();return}
+  if(fType==='event'){saveEvent(text);return}
   const date=$('#fDate').value,time=$('#fTime').value;
   const it={type:fType,kind:fType==='shopping'?fKind:'',store:fType==='shopping'?$('#fStore').value.trim():'',text,notes:$('#fNotes').value.trim(),due:date?(time?date+'T'+time:date):'',people:date?fPeople.slice():[]};
   if(editing){
@@ -765,9 +886,86 @@ $('#addForm').addEventListener('submit',async e=>{
 $('#listBody').addEventListener('click',e=>{const t=e.target.closest('[data-tick]');if(t){tickOff(t.dataset.tick);return}const ed=e.target.closest('[data-edit]');if(ed){const it=S.items.find(i=>i.id===ed.dataset.edit);if(it)openAdd(it)}});
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));renderList()});
 $('#addBtn').onclick=()=>openAdd();
-$('#wxBtn').onclick=()=>{if(innerWidth<760)setView('wx');else $('#panelWx').classList.add('open')};
+$('#wxBtn').onclick=()=>$('#panelWx').classList.add('open');
 $('#wxClose').onclick=()=>$('#panelWx').classList.remove('open');
-function setView(v){if(v==='set'){openSettings();return}$('#grid').dataset.view=v;$$('#mnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v))}
+const isPhone=()=>innerWidth<760;
+function setView(v){
+  if(v==='set'){openSettings();return}
+  if(isPhone()&&v==='dash')v='list';
+  $('#grid').dataset.view=v;$$('#mnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));$('#panelWx').classList.remove('open');
+  if(v==='cal')renderCal();else renderList();
+}
+$$('[data-back]').forEach(b=>b.addEventListener('click',()=>setView('dash')));
+$('#listTitle').onclick=()=>{if(!isPhone()&&$('#grid').dataset.view==='dash')setView('list')};
+$('#panelCal').addEventListener('click',e=>{const d=e.target.closest('[data-day]');if(d)openCal('day',parseLocal(d.dataset.day));else openCal('month')});
+
+/* ---------- full calendar: month + day views ---------- */
+const CV={mode:'month',cur:startOfDay(new Date()),sel:startOfDay(new Date()),cache:new Map(),list:[]};
+function gridStart(d){const f=new Date(d.getFullYear(),d.getMonth(),1);return addDays(f,-((f.getDay()+6)%7))}
+function cvKey(){const gs=gridStart(CV.cur);return ymd(gs)+'_'+ymd(addDays(gs,42))}
+async function cvFetch(force){const k=cvKey();if(!force&&CV.cache.has(k))return CV.cache.get(k);const p=k.split('_');try{const ev=await api('events',{start:p[0],end:p[1]})||[];CV.cache.set(k,ev);return ev}catch(e){toast('Couldn\'t load the calendar: '+e.message);return CV.cache.get(k)||[]}}
+function evOn(list,key){return list.filter(e=>e.allDay?((e.start<=key&&key<(e.end||e.start))||e.start===key):ymd(new Date(e.start))===key).sort((a,b)=>(a.allDay?0:1)-(b.allDay?0:1)||String(a.start).localeCompare(String(b.start)))}
+function dueOn(key){return visibleItems().filter(i=>i.due&&i.due.slice(0,10)===key).sort(byDue)}
+function openCal(mode,day){CV.mode=mode||'month';CV.cur=startOfDay(day||new Date());CV.sel=CV.cur;setView('cal')}
+async function renderCal(force){const k=cvKey(),m=CV.mode,c=+CV.cur;drawCal(CV.cache.get(k));const ev=await cvFetch(force);if(k===cvKey()&&m===CV.mode&&c===+CV.cur)drawCal(ev)}
+function drawCal(list){
+  const loading=!list;list=list||[];CV.list=list;const ph=isPhone(),today=ymd(new Date()),d=CV.cur;
+  setSeg('#cvMode',CV.mode);
+  $('#cvTitle').textContent=CV.mode==='month'?MONL[d.getMonth()]+' '+d.getFullYear():(ph?DAYS[d.getDay()].slice(0,3)+' '+d.getDate()+' '+MON[d.getMonth()]:DAYS[d.getDay()]+' '+d.getDate()+' '+MONL[d.getMonth()]+' '+d.getFullYear());
+  let h='';
+  if(CV.mode==='month'){
+    const gs=gridStart(d),m=d.getMonth(),sel=ymd(CV.sel);
+    h='<div class="mgrid">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<div class="mdow">${ph?x.charAt(0):x}</div>`).join('');
+    for(let i=0;i<42;i++){
+      const day=addDays(gs,i),k=ymd(day),es=evOn(list,k),ds=dueOn(k);let inner;
+      if(ph)inner='<div class="dots">'+es.slice(0,3).map(e=>`<i style="background:${esc(e.color)}"></i>`).join('')+(ds.length?'<i class="duedot"></i>':'')+'</div>';
+      else{const all=es.map(e=>`<span class="mev${e.allDay?' ad':''}" style="--c:${esc(e.color)}">${e.allDay?'':'<b>'+fmtTime(new Date(e.start))+'</b> '}${esc(e.title)}</span>`).concat(ds.map(x=>`<span class="mev due">${esc(x.text)}</span>`));
+        const mx=innerHeight<900?(all.length>2?1:2):(all.length>3?2:3);inner='<div class="mevs">'+all.slice(0,mx).join('')+(all.length>mx?`<span class="mmore">+${all.length-mx} more</span>`:'')+'</div>'}
+      h+=`<button type="button" class="mcell${day.getMonth()!==m?' other':''}${k===today?' today':''}${ph&&k===sel?' sel':''}" data-day="${k}" aria-label="${DAYS[day.getDay()]} ${day.getDate()} ${MONL[day.getMonth()]}"><span class="mnum">${day.getDate()}</span>${inner}</button>`;
+    }
+    h+='</div>';
+    if(ph)h+=`<div class="mday">${dayHTML(CV.sel,list,true)}</div>`;
+  }else h=`<div class="dayv">${dayHTML(d,list,false)}</div>`;
+  if(loading)h+='<p class="hint">Loading…</p>';
+  $('#cvBody').innerHTML=h;
+}
+function dayHTML(d,list,compact){
+  const k=ymd(d),es=evOn(list,k),ds=dueOn(k),now=new Date(),ad=es.filter(e=>e.allDay),tm=es.filter(e=>!e.allDay),dd=dayDiff(d);
+  const lab=dd===0?'Today':dd===1?'Tomorrow':dd===-1?'Yesterday':'';
+  let h=compact?`<div class="dsec" style="font-size:15px;color:var(--ink)">${lab?lab+' · ':''}${DAYS[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}<button type="button" class="linkbtn" style="margin-left:auto" data-addday="${k}">+ Add</button></div>`:(lab?`<div class="sub" style="margin-top:6px">${lab}</div>`:'');
+  if(ad.length)h+='<div class="adchips">'+ad.map(e=>`<button type="button" class="adchip" style="--c:${esc(e.color)}" data-evi="${list.indexOf(e)}">${esc(e.title)}</button>`).join('')+'</div>';
+  h+=tm.map(e=>{const st=new Date(e.start),en=new Date(e.end);const who=S.people.filter(p=>p.email&&(e.guests||[]).indexOf(p.email.toLowerCase())>=0).map(p=>p.id);
+    return `<div class="ev tap ${en<now?'past':''}" data-evi="${list.indexOf(e)}" role="button" tabindex="0"><i style="background:${esc(e.color)}"></i><div class="t">${fmtTime(st)}${compact?'':'<div class="c">to '+fmtTime(en)+'</div>'}</div><div><div class="n">${esc(e.title)}</div><div class="c">${esc(e.cal)}${e.location?' · '+esc(e.location):''} ${who.length?avatars(who):''}</div></div></div>`}).join('');
+  if(ds.length)h+=`<div class="dsec">${IC.bell}Due${compact?'':' this day'}</div>`+ds.map(itemRow).join('');
+  if(!es.length&&!ds.length)h+=`<div class="empty">Nothing on.${compact?'':` <button type="button" class="linkbtn" data-addday="${k}">Add something</button>`}</div>`;
+  return h;
+}
+function cvShift(n){
+  if(CV.mode==='month'){CV.cur=new Date(CV.cur.getFullYear(),CV.cur.getMonth()+n,1);const t=new Date();CV.sel=CV.cur.getMonth()===t.getMonth()&&CV.cur.getFullYear()===t.getFullYear()?startOfDay(t):CV.cur}
+  else{CV.cur=addDays(CV.cur,n);CV.sel=CV.cur}
+  renderCal();
+}
+$('#cvPrev').onclick=()=>cvShift(-1);$('#cvNext').onclick=()=>cvShift(1);
+$('#cvToday').onclick=()=>{CV.cur=startOfDay(new Date());CV.sel=CV.cur;renderCal()};
+$('#cvMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.v===CV.mode)return;CV.mode=b.dataset.v;if(CV.mode==='day')CV.cur=CV.sel;else CV.sel=CV.cur;renderCal()});
+$('#cvAdd').onclick=()=>openAdd(null,{type:'event',date:ymd(CV.mode==='day'?CV.cur:CV.sel)});
+let swX=null,swY=0,swiped=0;
+$('#cvBody').addEventListener('pointerdown',e=>{swX=e.clientX;swY=e.clientY});
+$('#cvBody').addEventListener('pointerup',e=>{if(swX==null)return;const dx=e.clientX-swX,dy=e.clientY-swY;swX=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){swiped=Date.now();cvShift(dx<0?1:-1)}});
+$('#cvBody').addEventListener('pointercancel',()=>{swX=null});
+$('#cvBody').addEventListener('click',e=>{
+  if(Date.now()-swiped<400)return;
+  const t=e.target.closest('[data-tick]');if(t){tickOff(t.dataset.tick);return}
+  const ed=e.target.closest('[data-edit]');if(ed){const it=S.items.find(i=>i.id===ed.dataset.edit);if(it)openAdd(it);return}
+  const ad=e.target.closest('[data-addday]');if(ad){openAdd(null,{type:'event',date:ad.dataset.addday});return}
+  const ev=e.target.closest('[data-evi]');if(ev){const x=CV.list[+ev.dataset.evi];if(x)openAdd(null,{ev:x});return}
+  const dc=e.target.closest('[data-day]');if(!dc)return;const d=parseLocal(dc.dataset.day);
+  if(isPhone()){CV.sel=d;if(d.getMonth()!==CV.cur.getMonth()){CV.cur=d;renderCal()}else drawCal(CV.cache.get(cvKey()))}
+  else{CV.mode='day';CV.cur=d;CV.sel=d;renderCal()}
+});
+$('#cvBody').addEventListener('keydown',e=>{const ev=e.target.closest('[data-evi]');if(ev&&(e.key==='Enter'||e.key===' ')){e.preventDefault();ev.click()}});
+addEventListener('keydown',e=>{if($('#grid').dataset.view!=='cal'||anyOpen()||/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||'')))return;if(e.key==='ArrowLeft')cvShift(-1);if(e.key==='ArrowRight')cvShift(1)});
+
 $('#mnav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setView(b.dataset.view)});
 $('#mnav').classList.remove('hidden');
 new ResizeObserver(fitCols).observe($('#listBody'));
@@ -777,7 +975,7 @@ $('#setBtn').onclick=()=>openSettings();
 $('#setClose').onclick=()=>closeSettings();
 function closeSettings(){if(S.dirty&&!window.__discardOK){toast('You have unsaved household changes','Discard',()=>{window.__discardOK=true;closeSettings();window.__discardOK=false});return}$('#setV').classList.remove('open');S.dirty=false;S.draft=null;$('#saveBar').classList.add('hidden')}
 function openSettings(){S.draft=null;S.dirty=false;$('#setV').classList.add('open');renderSettings();loadCalendars()}
-async function loadCalendars(){try{S.calendars=await api('calendars')}catch(e){S.calendars=[]}if($('#setV').classList.contains('open'))renderSettings()}
+async function loadCalendars(){try{S.calendars=await api('calendars')}catch(e){if(!S.calendars)S.calendars=[]}if($('#setV').classList.contains('open'))renderSettings()}
 function draft(){if(!S.draft)S.draft={settings:JSON.parse(JSON.stringify(S.settings||{})),people:JSON.parse(JSON.stringify(S.people||[]))};return S.draft}
 function markDirty(){S.dirty=true;$('#saveBar').classList.remove('hidden')}
 function opt(v,l,cur){return `<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`}
@@ -788,11 +986,11 @@ function renderSettings(){
   $('#setBody').innerHTML=`
   <section class="sgroup"><h3>This device</h3>
     <label class="row"><span>Who uses this device?<small>Used to label what you add</small></span><select data-dev="me">${opt('','Shared (fridge)',dev.me)}${S.people.map(p=>opt(p.id,p.name,dev.me)).join('')}</select></label>
-    <label class="row"><span>Fridge mode<small>Photo slideshow when nobody's touched it, and keeps the screen awake</small></span><input type="checkbox" class="sw" data-dev="fridge" ${dev.fridge?'checked':''}></label>
-    <label class="row"><span>Start slideshow after</span><select data-dev="idleMin">${[1,2,3,5,10,15,30].map(n=>opt(n,n+' min idle',dev.idleMin)).join('')}</select></label>
+    <label class="row wideonly"><span>Fridge mode<small>Photo slideshow when nobody's touched it, and keeps the screen awake</small></span><input type="checkbox" class="sw" data-dev="fridge" ${dev.fridge?'checked':''}></label>
+    <label class="row wideonly"><span>Start slideshow after</span><select data-dev="idleMin">${[1,2,3,5,10,15,30].map(n=>opt(n,n+' min idle',dev.idleMin)).join('')}</select></label>
     <label class="row"><span>Theme</span><select data-dev="theme">${opt('auto','Match device',dev.theme)}${opt('light','Light',dev.theme)}${opt('dark','Dark',dev.theme)}</select></label>
-    <div class="row"><span>Preview the slideshow<small>Tap the photo to come back</small></span><button class="btn" data-act="preview">Show</button></div>
-    <div class="fld" style="padding-bottom:6px"><span>Preview a weather scene</span><div class="chips">${[['clear',1,0,'Sunny'],['partly',1,2,'Partly cloudy'],['cloud',1,3,'Cloudy'],['rain',1,63,'Rain'],['rain',1,65,'Heavy rain'],['storm',1,95,'Storm'],['fog',1,45,'Fog'],['clear',0,0,'Clear night'],['rain',0,61,'Night rain']].map(x=>`<button type="button" data-act="pv-wx" data-k="${x[0]}" data-d="${x[1]}" data-c="${x[2]}">${x[3]}</button>`).join('')}</div></div>
+    <div class="row wideonly"><span>Preview the slideshow<small>Tap the photo to come back</small></span><button class="btn" data-act="preview">Show</button></div>
+    <div class="fld wideonly" style="padding-bottom:6px"><span>Preview a weather scene</span><div class="chips">${[['clear',1,0,'Sunny'],['partly',1,2,'Partly cloudy'],['cloud',1,3,'Cloudy'],['rain',1,63,'Rain'],['rain',1,65,'Heavy rain'],['storm',1,95,'Storm'],['fog',1,45,'Fog'],['clear',0,0,'Clear night'],['rain',0,61,'Night rain']].map(x=>`<button type="button" data-act="pv-wx" data-k="${x[0]}" data-d="${x[1]}" data-c="${x[2]}">${x[3]}</button>`).join('')}</div></div>
   </section>
   <section class="sgroup"><h3>Connection</h3>
     ${dev.demo?`<p class="hint">This device is showing <b>sample data</b>. Paste your back end details to connect it to your household.</p>
@@ -815,6 +1013,7 @@ function renderSettings(){
   </section>
   <section class="sgroup"><h3>Calendars</h3><p class="hint">Calendars the household Google account can see. Switch on the ones to show.</p>
     ${cals==null?'<p class="hint">Loading…</p>':cals.length?cals.map(c=>`<label class="calrow"><i style="background:${esc(c.color)}"></i><span>${esc(c.name)}</span><input type="checkbox" class="sw" data-cal="${esc(c.id)}" ${selCal(c)?'checked':''}></label>`).join(''):'<p class="hint">No calendars found.</p>'}
+    ${cals&&cals.length?`<label class="row"><span>New events go to<small>Pick a calendar everyone shares, e.g. Family</small></span><select data-set="defaultCalendar">${cals.map(c=>opt(c.id,c.name,st.defaultCalendar||defaultCal())).join('')}</select></label>`:''}
     <p class="hint" style="margin-top:10px">To add someone's calendar: they share it with the household Google account first, then paste their calendar address (usually their Gmail) here.</p>
     <div class="addrow"><input class="inp" id="calAdd" type="email" placeholder="their.name@gmail.com"><button class="btn" data-act="add-cal">Add</button></div>
   </section>
@@ -908,24 +1107,36 @@ $('#wDemo').onclick=()=>{dev.demo=true;saveDev();$('#welcome').classList.remove(
 function makeDemo(){
   const t=new Date(),D=n=>ymd(addDays(t,n));const sat=(6-t.getDay()+7)%7||7;const c=new Date().toISOString();
   const it=(type,text,o)=>Object.assign({id:'i'+rid(),type,kind:type==='shopping'?'Groceries':'',store:'',text,notes:'',due:'',people:[],addedBy:'',created:c},o||{});
-  return {v:1,pin:'1234',
+  return {v:3,pin:'1234',
     people:[{id:'p1',name:'Mum',email:'mum@example.com',color:'#e2553b'},{id:'p2',name:'Dad',email:'dad@example.com',color:'#2f6bd8'},{id:'p3',name:'Ella',email:'ella@example.com',color:'#9b51e0'},{id:'p4',name:'Noah',email:'noah@example.com',color:'#1f9d74'}],
-    settings:{location:DEFAULT_LOC,reminderMethod:'both',morningTime:'08:00',calendars:null,photoFolders:[{id:'f1',name:'Family photos (sample)',count:6,enabled:true}],photoSeconds:20,weatherEvery:3,stores:DEFAULT_STORES.slice()},
+    settings:{location:DEFAULT_LOC,reminderMethod:'both',morningTime:'08:00',calendars:null,defaultCalendar:'family',photoFolders:[{id:'f1',name:'Family photos (sample)',count:6,enabled:true}],photoSeconds:20,weatherEvery:3,stores:DEFAULT_STORES.slice()},
     items:[it('shopping','Milk',{notes:'2L full cream'}),it('shopping','Bread',{notes:'Wholemeal'}),it('shopping','Bananas'),it('shopping','Coffee pods',{store:'Woolworths'}),it('shopping','Dishwasher tablets',{store:'Woolworths',kind:'Supplies'}),
       it('shopping','Sugar soap',{kind:'Supplies',store:'Bunnings'}),it('shopping','Hose fittings',{kind:'Supplies',store:'Bunnings',notes:'2 × 12 mm click-on'}),it('shopping','Pool chlorine',{kind:'Supplies',store:'Bunnings'}),it('shopping','Sunscreen SPF 50+',{kind:'Supplies',store:'Chemist Warehouse'}),
       it('todo','Pay school excursion fee',{notes:'Year 3 museum trip – $25 online',due:D(-1),people:['p1']}),it('todo','Book dentist for Ella',{due:D(0)+'T15:00',people:['p1']}),it('todo','Renew car rego',{notes:'Due before the 10th',due:D(2),people:['p2']}),
       it('todo','Call Nan about Christmas lunch',{due:D(4)+'T18:00',people:['p1','p2']}),it('todo','Mow the lawn',{due:D(sat),people:['p2','p4']}),it('todo','Clean the gutters',{notes:'Before storm season gets going'})],
-    calendars:[{id:'family',name:'Family',color:'#1f9d74',selected:true},{id:'mum',name:'Mum',color:'#d64b8c',selected:true},{id:'dad',name:'Dad',color:'#2f6bd8',selected:true},{id:'holidays',name:'Holidays in Australia',color:'#a07a1f',selected:true}]};
+    calendars:[{id:'family',name:'Family',color:'#1f9d74',selected:true,owned:true,primary:true},{id:'mum',name:'Mum',color:'#d64b8c',selected:true,owned:false},{id:'dad',name:'Dad',color:'#2f6bd8',selected:true,owned:false},{id:'holidays',name:'Holidays in Australia',color:'#a07a1f',selected:true,owned:false,readOnly:true}],
+    events:genDemoEvents()};
 }
-function demoData(){let d=store.get('fh.demoData',null);if(!d||d.v!==1){d=makeDemo();store.set('fh.demoData',d)}return d}
-function demoEvents(d){
+function genDemoEvents(){
+  const t=startOfDay(new Date()),out=[];
+  const add=(cid,n,h,m,mins,title,where,rec,guests)=>{const s=addDays(t,n);const e={id:'e'+rid(),calId:cid,title,location:where||'',notes:'',recurring:!!rec,guests:guests||[]};if(h==null){e.allDay=true;e.start=ymd(s);e.end=ymd(addDays(s,1))}else{s.setHours(h,m);e.allDay=false;e.start=s.toISOString();e.end=new Date(s.getTime()+mins*6e4).toISOString()}out.push(e)};
+  for(let n=-10;n<75;n++){const wd=addDays(t,n).getDay();if(wd===2||wd===4)add('family',n,15,30,45,'Swimming lessons','Windsor pool',1);if(wd===1)add('family',n,19,0,15,'Bin night – recycling','',1);if(wd===6)add('dad',n,8,0,90,'Footy – Under 10s','Downey Park',1);if(wd===0&&Math.floor((n+70)/7)%2===0)add('family',n,12,0,180,'Lunch at Nan\'s','',1);if(wd===3)add('mum',n,18,30,90,'Book club','',1)}
+  add('mum',1,16,0,30,'Parent–teacher interview','',0,['mum@example.com']);add('dad',2,18,30,150,'Work dinner','Howard Smith Wharves');add('family',5,null,0,0,'Last day of school term');add('family',8,18,0,120,'Carols by Candlelight','New Farm Park',0,['mum@example.com','dad@example.com']);
+  add('mum',12,10,0,60,'Hair appointment');add('family',16,null,0,0,'Beach holiday – Noosa');add('family',17,null,0,0,'Beach holiday – Noosa');add('dad',24,9,0,60,'Car service');
+  const y=t.getFullYear();[[11,25,'Christmas Day'],[11,26,'Boxing Day'],[11,28,'Boxing Day (additional day)'],[0,1,'New Year\'s Day'],[0,26,'Australia Day']].forEach(h=>{[y,y+1].forEach(yy=>{const n=Math.round((new Date(yy,h[0],h[1])-t)/864e5);if(n>=-10&&n<75)add('holidays',n,null,0,0,h[2],'',0)})});
+  return out;
+}
+function demoData(){let d=store.get('fh.demoData',null);if(!d||d.v!==3){d=makeDemo();store.set('fh.demoData',d)}return d}
+function demoEvents(d,a,b){
   const sel=Array.isArray(d.settings.calendars)?d.settings.calendars:d.calendars.filter(c=>c.selected).map(c=>c.id);
-  const cal=Object.fromEntries(d.calendars.map(c=>[c.id,c]));const t=startOfDay(new Date());const out=[];
-  const add=(cid,n,h,m,mins,title,where)=>{const c=cal[cid];if(!c)return;const s=addDays(t,n);if(h==null){out.push({title,start:ymd(s),end:ymd(addDays(s,1)),allDay:true,cal:c.name,color:c.color,location:where||'',cid});return}s.setHours(h,m);out.push({title,start:s.toISOString(),end:new Date(s.getTime()+mins*6e4).toISOString(),allDay:false,cal:c.name,color:c.color,location:where||'',cid})};
-  for(let n=0;n<14;n++){const wd=addDays(t,n).getDay();if(wd===2||wd===4)add('family',n,15,30,45,'Swimming lessons','Windsor pool');if(wd===1)add('family',n,19,0,15,'Bin night – recycling');if(wd===6)add('dad',n,8,0,90,'Footy – Under 10s','Downey Park');if(wd===0&&n<8)add('family',n,12,0,180,'Lunch at Nan\'s');if(wd===3)add('mum',n,18,30,90,'Book club')}
-  add('mum',1,16,0,30,'Parent–teacher interview');add('dad',2,18,30,150,'Work dinner','Howard Smith Wharves');add('family',5,null,0,0,'Last day of school term');add('family',8,18,0,120,'Carols by Candlelight','New Farm Park');
-  const y=t.getFullYear();[[11,25,'Christmas Day'],[11,26,'Boxing Day'],[0,1,'New Year\'s Day'],[0,26,'Australia Day']].forEach(h=>{[y,y+1].forEach(yy=>{const dd=new Date(yy,h[0],h[1]);const n=Math.round((dd-t)/864e5);if(n>=0&&n<14)add('holidays',n,null,0,0,h[2])})});
-  return out.filter(e=>sel.indexOf(e.cid)>=0);
+  const cal=Object.fromEntries(d.calendars.map(c=>[c.id,c]));a=a||ymd(new Date());b=b||ymd(addDays(new Date(),15));
+  return d.events.filter(e=>sel.indexOf(e.calId)>=0&&cal[e.calId]).filter(e=>{const k=e.allDay?e.start:ymd(new Date(e.start));const k2=e.allDay?e.end:k;return k2>=a&&k<b}).map(e=>Object.assign({},e,{cal:cal[e.calId].name,color:cal[e.calId].color})).sort((x,y)=>String(x.start).localeCompare(String(y.start)));
+}
+function demoStoreEvent(e,src){
+  const ev=Object.assign(src||{id:'e'+rid(),recurring:false},{calId:e.calId||'family',title:e.title,location:e.location||'',notes:e.notes||'',guests:(e.people||[]).map(id=>{const p=person(id);return p&&p.email?p.email.toLowerCase():null}).filter(Boolean)});
+  if(e.allDay){ev.allDay=true;ev.start=e.date;ev.end=ymd(addDays(parseLocal(e.date),1))}
+  else{const st=parseLocal(e.date+'T'+e.start);let en=e.end?parseLocal(e.date+'T'+e.end):null;if(!en||en<=st)en=new Date(st.getTime()+36e5);ev.allDay=false;ev.start=st.toISOString();ev.end=en.toISOString()}
+  return ev;
 }
 function demoPhoto(id){
   const P=[['#ff9a5a','#ffd49a','#2b5d7a','#1d3f57','#0f2a3d',1],['#7fb6e8','#d7ecff','#5c8c4a','#3f6d35','#2a4d25',0],['#f06c7a','#ffc07a','#6a4c7a','#4a3560','#2a1f3d',1],['#65c3d6','#e6f8ff','#1f8fa8','#127089','#0b4f63',0],['#ffb347','#fff0c2','#b0703a','#8a522a','#5a341a',1],['#28304a','#56628a','#2a3a5a','#1c2840','#10182a',2]];
@@ -936,18 +1147,22 @@ function demoPhoto(id){
 }
 async function demoApi(action,data){
   const d=demoData();await sleep(80);const save=()=>store.set('fh.demoData',d);const pin=()=>{if(String(data.pin)!==d.pin)throw new Error('Wrong PIN')};
+  const ro=id=>{const c=d.calendars.find(x=>x.id===id);if(c&&c.readOnly)throw new Error('Couldn\'t change “'+c.name+'” – the household account can only view that calendar. Pick another calendar.')};
   switch(action){
     case 'ping':return {ok:true};
     case 'state':return {items:d.items,people:d.people,settings:d.settings};
     case 'addItem':{const it=Object.assign({id:'i'+rid(),created:new Date().toISOString()},data.item);d.items.push(it);save();return it}
     case 'updateItem':{const it=d.items.find(i=>i.id===data.id);if(!it)throw new Error('That item has already gone');Object.assign(it,data.item);save();return it}
     case 'deleteItem':d.items=d.items.filter(i=>i.id!==data.id);save();return true;
-    case 'events':return demoEvents(d);
+    case 'events':return demoEvents(d,data.start,data.end);
+    case 'addEvent':{if(!String(data.event.title||'').trim())throw new Error('The event needs a title');ro(data.event.calId);const ev=demoStoreEvent(data.event);d.events.push(ev);save();return ev}
+    case 'updateEvent':{const ev=d.events.find(x=>x.id===data.id);if(!ev)throw new Error('That event has already been removed');if(ev.recurring)throw new Error('This is a repeating event – please change it in Google Calendar');ro(ev.calId);ro(data.event.calId);demoStoreEvent(data.event,ev);save();return ev}
+    case 'deleteEvent':{const ev=d.events.find(x=>x.id===data.id);if(!ev)return true;if(ev.recurring)throw new Error('This is a repeating event – please change it in Google Calendar');ro(ev.calId);d.events=d.events.filter(x=>x!==ev);save();return true}
     case 'calendars':return d.calendars.map(c=>Object.assign({},c,{selected:Array.isArray(d.settings.calendars)?d.settings.calendars.indexOf(c.id)>=0:c.selected}));
     case 'photos':return d.settings.photoFolders.some(f=>f.enabled!==false)?['s0','s1','s2','s3','s4','s5']:[];
     case 'checkPin':pin();return true;
     case 'saveSettings':pin();d.settings=data.settings;d.people=data.people;if(data.newPin)d.pin=data.newPin;save();return {settings:d.settings,people:d.people};
-    case 'addCalendar':pin();if(!d.calendars.some(c=>c.id===data.id)){d.calendars.push({id:data.id,name:data.id,color:COLOURS[d.calendars.length%COLOURS.length],selected:true});save()}return true;
+    case 'addCalendar':pin();if(!d.calendars.some(c=>c.id===data.id)){d.calendars.push({id:data.id,name:data.id,color:COLOURS[d.calendars.length%COLOURS.length],selected:true,owned:false});save()}return true;
     case 'addFolder':pin();return {id:'f'+rid(),name:'Shared folder (sample)',count:6};
   }
   throw new Error('Unknown action');
@@ -957,7 +1172,8 @@ async function demoApi(action,data){
 let booted=false;
 function boot(){
   if(booted)return;booted=true;
-  demoBanner();tick();setInterval(tick,1000);
+  demoBanner();tick();setInterval(tick,1000);setView(isPhone()?'list':'dash');loadCalendars();
+  addEventListener('resize',()=>{const v=$('#grid').dataset.view;if(isPhone()&&v==='dash')setView('list');else if(v==='cal')drawCal(CV.cache.get(cvKey()))});
   refreshState().then(()=>{loadWeather();loadEvents();loadPhotos()});
   renderList();renderAgenda();renderWeather();
   setInterval(()=>{if(document.visibilityState==='visible'&&!S.pending.size)refreshState()},20000);
