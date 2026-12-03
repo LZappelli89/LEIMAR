@@ -163,6 +163,8 @@ button{cursor:pointer}
 .wxlabel.on{opacity:1}
 .wxlabel span{font-size:12px;font-weight:700;opacity:.9}
 .wxlabel b{font-size:20px;font-weight:800}
+.wxlabel .wxdet{font-size:13px;font-weight:700;opacity:.92;margin-top:2px}
+.wxlabel.big .wxdet{font-size:clamp(14px,1.7vw,20px);margin-top:6px}
 .wxlabel em{font-style:normal;font-size:34px;font-weight:800;margin-top:2px}
 .wxlabel.big{left:max(4vw,24px);top:max(5vh,24px)}
 .wxlabel.big span{font-size:clamp(14px,1.6vw,20px)}
@@ -557,13 +559,21 @@ function wxIcon(code,day){
 }
 
 /* ---------- iOS Home Screen viewport gap ---------- */
+const APP_VERSION=20;
 function fixGap(){
   let g=0;
-  try{const standalone=window.navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
-    if(standalone&&screen&&screen.height){const land=matchMedia('(orientation: landscape)').matches;const sh=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);g=Math.round(sh-window.innerHeight);if(g<0||g>140)g=0}}catch(e){}
-  document.documentElement.style.setProperty('--gap',g+'px');
+  try{
+    const standalone=window.navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+    if(standalone&&screen&&screen.height){
+      const pr=document.createElement('div');pr.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:1px;visibility:hidden;pointer-events:none';
+      (document.body||document.documentElement).appendChild(pr);const fb=pr.getBoundingClientRect().bottom;pr.remove();
+      const land=window.innerWidth>window.innerHeight;const sh=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+      g=Math.round(sh-Math.min(fb||window.innerHeight,window.innerHeight));if(g<0||g>140)g=0;
+    }
+  }catch(e){}
+  window.__gap=g;document.documentElement.style.setProperty('--gap',g+'px');
 }
-fixGap();addEventListener('resize',()=>setTimeout(fixGap,50));addEventListener('orientationchange',()=>setTimeout(fixGap,300));
+fixGap();addEventListener('load',fixGap);setTimeout(fixGap,600);addEventListener('resize',()=>setTimeout(fixGap,50));addEventListener('orientationchange',()=>setTimeout(fixGap,300));
 /* ---------- theme ---------- */
 function applyTheme(){const r=document.documentElement;if(dev.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',dev.theme)}
 applyTheme();
@@ -596,7 +606,7 @@ function tick(){
 function loc(){return (S.settings&&S.settings.location)||DEFAULT_LOC}
 async function loadWeather(){
   const L=loc();
-  const url='https://api.open-meteo.com/v1/forecast?latitude='+L.lat+'&longitude='+L.lon+'&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m,precipitation,cloud_cover&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7';
+  const url='https://api.open-meteo.com/v1/forecast?latitude='+L.lat+'&longitude='+L.lon+'&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,precipitation,cloud_cover&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7';
   try{const r=await fetchT(url,{},10000);if(!r.ok)throw 0;S.weather=await r.json();S.wxSample=false;S.wxAt=Date.now()}
   catch(e){if(dev.demo&&(!S.weather||S.wxSample)){S.weather=sampleWeather();S.wxSample=true;S.wxAt=Date.now()}}
   renderWeather();
@@ -753,50 +763,111 @@ function Fader(el){
 
 /* ---------- live weather scene (animated canvas) ---------- */
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function currentWx(){const W=S.weather;if(!W)return null;const c=W.current;return {code:c.weather_code,kind:wxKind(c.weather_code),day:c.is_day!==0,wind:+c.wind_speed_10m||0,precip:+c.precipitation||0,cloud:c.cloud_cover==null?50:+c.cloud_cover,temp:c.temperature_2m}}
+function currentWx(){
+  const W=S.weather;if(!W)return null;const c=W.current,dl=W.daily,now=new Date();
+  const w={code:c.weather_code,kind:wxKind(c.weather_code),day:c.is_day!==0,wind:+c.wind_speed_10m||0,gust:+c.wind_gusts_10m||0,precip:+c.precipitation||0,cloud:c.cloud_cover==null?50:+c.cloud_cover,temp:c.temperature_2m,phase:'',p:0,lat:loc().lat};
+  try{
+    const sr=parseLocal(dl.sunrise[0]),ss=parseLocal(dl.sunset[0]),win=45*60000;
+    w.sunrise=sr;w.sunset=ss;
+    if(Math.abs(now-ss)<=win){w.phase='dusk';w.p=(now-(ss-win))/(2*win)}
+    else if(Math.abs(now-sr)<=win){w.phase='dawn';w.p=(now-(sr-win))/(2*win)}
+  }catch(e){}
+  return w;
+}
+/* moon phase 0..1 (0 = new, 0.5 = full) */
+function moonPhase(d){const ref=Date.UTC(2000,0,6,18,14),syn=29.530588853;let f=((d-ref)/864e5)/syn;f-=Math.floor(f);return f}
 function WxScene(cv){
-  const ctx=cv.getContext('2d');let W=0,H=0,raf=0,st=null,last=0,t=0,clouds=[],drops=[],splash=[],stars=[],flakes=[],fog=[],flash=0,bolt=null,nextBolt=0;const spr={};
+  const ctx=cv.getContext('2d');let W=0,H=0,raf=0,st=null,last=0,t=0,clouds=[],drops=[],splash=[],stars=[],flakes=[],fog=[],hail=[],gusts=[],leaves=[],birds=[],flash=0,bolt=null,nextBolt=0,shoot=null,nextShoot=0;const spr={};
   const rnd=(a,b)=>a+Math.random()*(b-a);
+  const golden=()=>st.phase==='dusk'||st.phase==='dawn';
+  const fairSky=k=>k==='clear'||k==='mostly'||k==='partly';
   function size(){const r=Math.min(window.devicePixelRatio||1,1.5);W=cv.clientWidth||cv.parentNode.clientWidth;H=cv.clientHeight||cv.parentNode.clientHeight;cv.width=Math.max(1,Math.round(W*r));cv.height=Math.max(1,Math.round(H*r));ctx.setTransform(r,0,0,r,0,0)}
   function sprite(tone){if(spr[tone])return spr[tone];const c=document.createElement('canvas');c.width=420;c.height=200;const g=c.getContext('2d');try{g.filter='blur(5px)'}catch(e){}
     const puffs=[[110,130,62],[180,95,78],[260,110,70],[320,135,52],[200,140,70],[70,148,40],[360,152,36]];
-    const base={white:[255,255,255],light:[226,231,238],grey:[176,184,196],dark:[98,106,120],storm:[58,64,78]}[tone];
-    puffs.forEach(p=>{const rg=g.createRadialGradient(p[0],p[1]-p[2]*.35,p[2]*.1,p[0],p[1],p[2]);rg.addColorStop(0,`rgba(${base.map(v=>Math.min(255,v+22)).join(',')},1)`);rg.addColorStop(.75,`rgba(${base.join(',')},.95)`);rg.addColorStop(1,`rgba(${base.join(',')},0)`);g.fillStyle=rg;g.beginPath();g.arc(p[0],p[1],p[2],0,7);g.fill()});
+    const base={white:[255,255,255],light:[226,231,238],grey:[176,184,196],dark:[98,106,120],storm:[58,64,78],gold:[255,196,160],rose:[214,150,170],mauve:[120,92,118],night:[70,80,104]}[tone];
+    puffs.forEach(p=>{const rg=g.createRadialGradient(p[0],p[1]-p[2]*.35,p[2]*.1,p[0],p[1],p[2]);rg.addColorStop(0,`rgba(${base.map(v=>Math.min(255,v+24)).join(',')},1)`);rg.addColorStop(.75,`rgba(${base.join(',')},.95)`);rg.addColorStop(1,`rgba(${base.join(',')},0)`);g.fillStyle=rg;g.beginPath();g.arc(p[0],p[1],p[2],0,7);g.fill()});
     return spr[tone]=c}
   function setup(s){
-    st=s;size();t=0;flash=0;bolt=null;nextBolt=rnd(1.2,3);const k=s.kind,area=Math.max(.3,W*H/(1280*800));
-    const heavy=[65,67,82,99].indexOf(s.code)>=0,wet=k==='rain'||k==='drizzle'||k==='storm';
+    st=Object.assign({phase:'',p:0,gust:0,lat:-27},s);size();t=0;flash=0;bolt=null;nextBolt=rnd(1.2,3);shoot=null;nextShoot=rnd(2,6);
+    const k=st.kind,area=Math.max(.3,W*H/(1280*800));
+    const heavy=[65,67,82,99].indexOf(st.code)>=0,wet=k==='rain'||k==='drizzle'||k==='storm';
     const CN={clear:0,mostly:2,partly:4,cloud:9,fog:3,drizzle:8,rain:10,storm:11,snow:8};const nC=k in CN?CN[k]:4;
-    const tone=k==='storm'?'storm':wet?(heavy?'dark':'grey'):k==='cloud'?(s.day?'light':'grey'):k==='fog'?'light':(s.day?'white':'grey');
-    clouds=Array.from({length:nC},(_,i)=>({x:rnd(-.3,1.1)*W,y:H*rnd(-.06,k==='partly'||k==='mostly'?.3:.42),s:rnd(.6,1.5)*Math.max(W,H)/1100,v:rnd(6,16)*(1+s.wind/25),a:rnd(.7,1),tone:i%3===0&&nC>5?(tone==='white'?'light':tone==='light'?'grey':tone==='grey'?'dark':tone):tone}));
+    let tone=k==='storm'?'storm':wet?(heavy?'dark':'grey'):k==='cloud'?(st.day?'light':'grey'):k==='fog'?'light':(st.day?'white':'grey');
+    if(golden())tone=fairSky(k)?'gold':(wet||k==='storm'?'mauve':'rose');
+    else if(!st.day&&!wet&&k!=='storm')tone='night';
+    const alt=t2=>t2==='white'?'light':t2==='light'?'grey':t2==='grey'?'dark':t2==='gold'?'rose':t2==='rose'?'mauve':t2;
+    clouds=Array.from({length:nC},(_,i)=>({x:rnd(-.3,1.1)*W,y:H*rnd(-.06,k==='partly'||k==='mostly'?.3:.42),s:rnd(.6,1.5)*Math.max(W,H)/1100,v:rnd(6,16)*(1+Math.max(st.wind,st.gust*.7)/25),a:rnd(.7,1),tone:i%3===0&&nC>5?alt(tone):tone}));
     const nR=k==='drizzle'?150:k==='rain'?(heavy?520:320):k==='storm'?560:0;
     drops=Array.from({length:Math.round(nR*area)},()=>({x:rnd(-.2,1.1)*W,y:rnd(-1,1)*H,l:k==='drizzle'?rnd(6,10):rnd(14,26),v:k==='drizzle'?rnd(380,520):rnd(800,1150)}));splash=[];
-    stars=!s.day&&['clear','mostly','partly'].indexOf(k)>=0?Array.from({length:Math.round(140*area)},()=>({x:Math.random()*W,y:Math.random()*H*.75,r:rnd(.5,1.7),p:rnd(0,6),f:rnd(.6,2)})):[];
+    hail=(st.code===96||st.code===99)?Array.from({length:Math.round(70*area)},()=>({x:Math.random()*W,y:rnd(-1,1)*H,r:rnd(2,4.5),v:rnd(500,800),b:0})):[];
+    const clearish=fairSky(k);
+    stars=(!st.day||(golden()&&(st.phase==='dusk'?st.p>.6:st.p<.4)))&&clearish?Array.from({length:Math.round(160*area)},()=>({x:Math.random()*W,y:Math.random()*H*.7,r:rnd(.5,1.7),p:rnd(0,6),f:rnd(.6,2)})):[];
     flakes=k==='snow'?Array.from({length:Math.round(220*area)},()=>({x:Math.random()*W,y:Math.random()*H,r:rnd(1.2,3.6),v:rnd(30,80),p:rnd(0,6)})):[];
     fog=k==='fog'?Array.from({length:6},(_,i)=>({y:H*(.35+i*.11),h:H*rnd(.12,.22),x:rnd(0,W),v:rnd(8,20)*(i%2?1:-1)})):[];
+    const windy=st.gust>=40||st.wind>=28;
+    gusts=windy?Array.from({length:Math.round(14*area)},()=>({x:rnd(-1,1)*W,y:rnd(.1,.9)*H,l:rnd(80,220),v:rnd(500,900),a:rnd(.08,.22),c:rnd(-.06,.06)})):[];
+    leaves=windy&&st.day&&!wet?Array.from({length:Math.round(10*area)},()=>({x:rnd(-.5,1)*W,y:rnd(.3,.95)*H,r:rnd(4,8),v:rnd(220,420),rot:rnd(0,6),vr:rnd(-6,6),ph:rnd(0,6),col:['#7a8f3a','#a3762e','#5f7a2b','#b9892f'][Math.floor(Math.random()*4)]})):[];
+    birds=st.day&&clearish&&!windy&&!golden()?Array.from({length:Math.floor(rnd(3,6))},(_,i)=>({x:-rnd(40,400),y:H*rnd(.18,.4),s:rnd(.7,1.2),v:rnd(30,55),ph:rnd(0,6)})):(golden()&&clearish&&st.phase==='dusk'&&st.p<.6?Array.from({length:4},()=>({x:-rnd(40,500),y:H*rnd(.25,.45),s:rnd(.6,1),v:rnd(35,55),ph:rnd(0,6)})):[]);
+    st.rainbow=st.day&&!golden()&&(st.code===80||st.code===81||st.code===61||st.code===51||st.code===53||(st.precip>0&&clearish))&&st.cloud<80;
+    st.hot=st.day&&clearish&&st.temp>=33;
+    st.moon=moonPhase(new Date());
   }
+  function mix(a,b,p){const h=x=>[parseInt(x.slice(1,3),16),parseInt(x.slice(3,5),16),parseInt(x.slice(5,7),16)];const A=h(a),B=h(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(',')+')'}
   function bg(){
     const k=st.kind,d=st.day;let c;
+    if(golden()){
+      // dusk: p 0→1 goes from golden to dark; dawn: p 0→1 goes from dark to golden
+      const dark=st.phase==='dusk'?st.p:1-st.p;
+      if(fairSky(k)||k==='cloud'){const top=[mix('#4a6bb0','#141a3c',dark),mix('#e9876a','#5a3a6e',dark),mix('#ffc785','#d9725a',dark)];c=top}
+      else c=[mix('#4b4a63','#1a1a2a',dark),mix('#a7707c','#3e3448',dark),mix('#c99484','#5a4a58',dark)];
+      const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,c[0]);g.addColorStop(.6,c[1]);g.addColorStop(1,c[2]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);return;
+    }
     if(k==='storm')c=['#141a24','#3a4252'];else if(k==='rain'||k==='drizzle')c=d?['#46525f','#8a96a3']:['#11161e','#2b333f'];
     else if(k==='cloud')c=d?['#6f7d8e','#bcc6d1']:['#151b25','#323b48'];else if(k==='fog')c=d?['#97a1aa','#d6dadd']:['#252a31','#4a5058'];
     else if(k==='snow')c=d?['#8494a7','#e1e7ee']:['#1a2130','#3c4656'];
-    else c=d?(k==='partly'?['#3a84cc','#b3d9f7']:['#2a7ad0','#a5d6ff']):['#070d22','#1f3563'];
+    else c=d?(k==='partly'?['#3a84cc','#b3d9f7']:(st.hot?['#2f7fd6','#d8ecff']:['#2a7ad0','#a5d6ff'])):['#070d22','#1f3563'];
     const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,c[0]);g.addColorStop(1,c[1]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   }
-  function sun(){
-    const x=W*.8,y=H*.2,r=Math.min(W,H)*.085;ctx.save();ctx.globalCompositeOperation='lighter';
-    let g=ctx.createRadialGradient(x,y,r*.5,x,y,r*6);g.addColorStop(0,'rgba(255,236,170,.55)');g.addColorStop(1,'rgba(255,236,170,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-    // sweeping beams across the screen
-    const L=Math.hypot(W,H)*1.2;for(let i=0;i<7;i++){const a=2.15+i*.2+Math.sin(t*.25+i*1.7)*.05,w=.035+.02*Math.sin(t*.6+i),al=.07+.05*Math.sin(t*.8+i*2.1);
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a-w)*L,y+Math.sin(a-w)*L);ctx.lineTo(x+Math.cos(a+w)*L,y+Math.sin(a+w)*L);ctx.closePath();
-      g=ctx.createLinearGradient(x,y,x+Math.cos(a)*L,y+Math.sin(a)*L);g.addColorStop(0,`rgba(255,244,200,${Math.max(0,al)})`);g.addColorStop(1,'rgba(255,244,200,0)');ctx.fillStyle=g;ctx.fill()}
-    // rotating rays
-    ctx.translate(x,y);ctx.rotate(t*.08);for(let i=0;i<14;i++){ctx.rotate(Math.PI/7);g=ctx.createLinearGradient(0,0,r*3.2,0);g.addColorStop(0,'rgba(255,220,120,.35)');g.addColorStop(1,'rgba(255,220,120,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(r*.8,-r*.12);ctx.lineTo(r*(2.6+.5*Math.sin(t*1.3+i)),0);ctx.lineTo(r*.8,r*.12);ctx.fill()}
-    ctx.restore();g=ctx.createRadialGradient(x-r*.3,y-r*.3,r*.1,x,y,r);g.addColorStop(0,'#fff8dc');g.addColorStop(1,'#ffc23a');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
-    // lens flare drifting
-    ctx.save();ctx.globalCompositeOperation='lighter';[[.35,.5,.06],[.55,.75,.03],[.7,.95,.08]].forEach((f,i)=>{const fx=x+(W*.3-x)*f[0]+Math.sin(t*.3+i)*8,fy=y+(H*.85-y)*f[0];ctx.fillStyle=`rgba(255,230,180,${.06+.03*Math.sin(t+i)})`;ctx.beginPath();ctx.arc(fx,fy,Math.min(W,H)*f[2],0,7);ctx.fill()});ctx.restore();
+  function horizon(){ // dark land silhouette for golden hour and night
+    const base=H*.8;ctx.fillStyle=golden()?'rgba(28,20,36,.92)':'rgba(6,9,20,.9)';ctx.beginPath();ctx.moveTo(0,H);ctx.lineTo(0,base);
+    for(let x=0;x<=W;x+=W/24){ctx.lineTo(x,base-Math.sin(x/W*7+1)*H*.025-Math.sin(x/W*19)*H*.012-(x%(W/6)<W/40?H*.05:0))}
+    ctx.lineTo(W,H);ctx.closePath();ctx.fill();
   }
-  function moon(){const x=W*.8,y=H*.2,r=Math.min(W,H)*.07;ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x,y,r,x,y,r*5);g.addColorStop(0,'rgba(200,215,255,.25)');g.addColorStop(1,'rgba(200,215,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore();ctx.fillStyle='#f3efdc';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='rgba(180,175,150,.35)';[[-.3,-.2,.18],[.25,.1,.13],[-.05,.35,.1]].forEach(m=>{ctx.beginPath();ctx.arc(x+m[0]*r,y+m[1]*r,m[2]*r,0,7);ctx.fill()})}
+  function rays(x,y,r,col,alpha){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    let g=ctx.createRadialGradient(x,y,r*.5,x,y,r*6);g.addColorStop(0,`rgba(${col},${.55*alpha})`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    const L=Math.hypot(W,H)*1.2;for(let i=0;i<7;i++){const a=(y>H*.5?3.6:2.15)+i*.2+Math.sin(t*.25+i*1.7)*.05,w=.035+.02*Math.sin(t*.6+i),al=(.07+.05*Math.sin(t*.8+i*2.1))*alpha;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a-w)*L,y+Math.sin(a-w)*L);ctx.lineTo(x+Math.cos(a+w)*L,y+Math.sin(a+w)*L);ctx.closePath();
+      g=ctx.createLinearGradient(x,y,x+Math.cos(a)*L,y+Math.sin(a)*L);g.addColorStop(0,`rgba(${col},${Math.max(0,al)})`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;ctx.fill()}
+    ctx.restore();
+  }
+  function sun(){
+    if(golden()){ // low sun sinking (dusk) or rising (dawn) behind the horizon line
+      const hz=H*.8,pp=st.phase==='dusk'?st.p:1-st.p,x=W*(st.phase==='dusk'?.72:.28),r=Math.min(W,H)*.1,y=hz-r*1.4+pp*r*2.6;
+      if(pp<.85)rays(x,Math.min(y,hz),r,'255,190,120',1-pp);
+      ctx.save();ctx.beginPath();ctx.rect(0,0,W,hz+2);ctx.clip();
+      const g=ctx.createRadialGradient(x,y-r*.2,r*.1,x,y,r);g.addColorStop(0,'#fff1c4');g.addColorStop(.6,'#ffb259');g.addColorStop(1,'#f0743e');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.restore();
+      // glow along the horizon
+      const hg=ctx.createLinearGradient(0,hz-H*.12,0,hz);hg.addColorStop(0,'rgba(255,160,90,0)');hg.addColorStop(1,`rgba(255,150,80,${.45*(1-pp*.7)})`);ctx.fillStyle=hg;ctx.fillRect(0,hz-H*.12,W,H*.12);
+      return;
+    }
+    const x=W*.8,y=H*.2,r=Math.min(W,H)*(st.hot?.095:.085);
+    rays(x,y,r,'255,236,170',st.hot?1.25:1);
+    ctx.save();ctx.globalCompositeOperation='lighter';ctx.translate(x,y);ctx.rotate(t*.08);for(let i=0;i<14;i++){ctx.rotate(Math.PI/7);const g=ctx.createLinearGradient(0,0,r*3.2,0);g.addColorStop(0,'rgba(255,220,120,.35)');g.addColorStop(1,'rgba(255,220,120,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(r*.8,-r*.12);ctx.lineTo(r*(2.6+.5*Math.sin(t*1.3+i)),0);ctx.lineTo(r*.8,r*.12);ctx.fill()}ctx.restore();
+    const g=ctx.createRadialGradient(x-r*.3,y-r*.3,r*.1,x,y,r);g.addColorStop(0,'#fff8dc');g.addColorStop(1,st.hot?'#ffa21e':'#ffc23a');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+    ctx.save();ctx.globalCompositeOperation='lighter';[[.35,.06],[.55,.03],[.7,.08]].forEach((f,i)=>{const fx=x+(W*.3-x)*f[0]+Math.sin(t*.3+i)*8,fy=y+(H*.85-y)*f[0];ctx.fillStyle=`rgba(255,230,180,${.06+.03*Math.sin(t+i)})`;ctx.beginPath();ctx.arc(fx,fy,Math.min(W,H)*f[1],0,7);ctx.fill()});ctx.restore();
+  }
+  function moon(){ // real moon phase; lit side flips for the southern hemisphere
+    const x=W*.8,y=H*.2,r=Math.min(W,H)*.07,f=st.moon,ill=(1-Math.cos(2*Math.PI*f))/2;
+    ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x,y,r,x,y,r*5);g.addColorStop(0,`rgba(200,215,255,${.08+.22*ill})`);g.addColorStop(1,'rgba(200,215,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore();
+    ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.clip();
+    ctx.fillStyle='#f3efdc';ctx.fillRect(x-r,y-r,r*2,r*2);
+    ctx.fillStyle='rgba(180,175,150,.35)';[[-.3,-.2,.18],[.25,.1,.13],[-.05,.35,.1]].forEach(m=>{ctx.beginPath();ctx.arc(x+m[0]*r,y+m[1]*r,m[2]*r,0,7);ctx.fill()});
+    const waxing=f<.5,litRight=(st.lat<0)?!waxing:waxing,dir=litRight?-1:1,d=2*r*ill;
+    ctx.fillStyle='rgba(14,20,44,.93)';ctx.beginPath();ctx.arc(x+dir*d,y,r*1.02,0,7);ctx.fill();ctx.restore();
+  }
+  function rainbow(){const x=W*.22,y=H*.95,R=Math.min(W,H)*.75,cols=['255,70,70','255,150,60','255,230,80','90,200,90','70,140,255','90,80,210','150,80,200'];
+    ctx.save();ctx.globalAlpha=.22+.05*Math.sin(t*.4);ctx.lineWidth=R*.028;cols.forEach((c,i)=>{ctx.strokeStyle=`rgb(${c})`;ctx.beginPath();ctx.arc(x,y,R-i*R*.028,Math.PI*1.05,Math.PI*1.75);ctx.stroke()});ctx.restore()}
   function lightning(dt){
     if(t>nextBolt){const pts=[];let x=rnd(.15,.85)*W,y=0;const end=H*rnd(.55,.85);while(y<end){pts.push([x,y]);y+=rnd(.03,.07)*H;x+=rnd(-.045,.045)*W}pts.push([x,y]);
       const br=[];for(let j=0;j<2;j++){const s0=pts[Math.floor(rnd(2,pts.length-2))];if(!s0)continue;let bx=s0[0],by=s0[1];const b=[[bx,by]];const dir=Math.random()<.5?-1:1;for(let n=0;n<4;n++){by+=rnd(.03,.06)*H;bx+=dir*rnd(.01,.05)*W;b.push([bx,by])}br.push(b)}
@@ -804,30 +875,55 @@ function WxScene(cv){
     if(bolt){ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,bolt.life/.3));ctx.shadowColor='#b9d2ff';ctx.shadowBlur=24;ctx.strokeStyle='#fff';ctx.lineJoin='round';
       [[bolt.pts,3.2]].concat(bolt.br.map(b=>[b,1.6])).forEach(p=>{ctx.lineWidth=p[1];ctx.beginPath();p[0].forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.stroke()});ctx.restore();bolt.life-=dt;if(bolt.life<=0)bolt=null}
   }
+  function shootingStar(dt){
+    if(!shoot&&t>nextShoot){shoot={x:rnd(.1,.7)*W,y:rnd(.05,.3)*H,vx:rnd(500,800),vy:rnd(150,260),life:.9};nextShoot=t+rnd(6,14)}
+    if(shoot){shoot.x+=shoot.vx*dt;shoot.y+=shoot.vy*dt;shoot.life-=dt;const a=Math.max(0,shoot.life/.9);const g=ctx.createLinearGradient(shoot.x,shoot.y,shoot.x-shoot.vx*.18,shoot.y-shoot.vy*.18);g.addColorStop(0,`rgba(255,255,255,${a})`);g.addColorStop(1,'rgba(255,255,255,0)');ctx.strokeStyle=g;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(shoot.x,shoot.y);ctx.lineTo(shoot.x-shoot.vx*.18,shoot.y-shoot.vy*.18);ctx.stroke();if(shoot.life<=0)shoot=null}
+  }
+  function heatHaze(){const top=H*.72;ctx.save();ctx.globalCompositeOperation='lighter';for(let i=0;i<9;i++){const y=top+i*(H-top)/9;ctx.strokeStyle=`rgba(255,235,200,${.05+.03*Math.sin(t*2+i)})`;ctx.lineWidth=2.5;ctx.beginPath();for(let x=0;x<=W;x+=12){const yy=y+Math.sin(x*.025+t*3+i)*3+Math.sin(x*.07-t*2)*1.5;x?ctx.lineTo(x,yy):ctx.moveTo(x,yy)}ctx.stroke()}ctx.restore()}
   function draw(dt){
     if(!cv.offsetParent&&cv.parentNode&&!cv.parentNode.offsetParent)return;
     if(cv.clientWidth!==W||cv.clientHeight!==H)size();
     const k=st.kind;bg();
-    if(stars.length){ctx.fillStyle='#fff';stars.forEach(s=>{ctx.globalAlpha=.35+.65*Math.abs(Math.sin(t*s.f+s.p));ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()});ctx.globalAlpha=1}
-    if(['clear','mostly','partly'].indexOf(k)>=0)st.day?sun():moon();
-    clouds.forEach(c=>{c.x+=c.v*dt;const w=420*c.s;if(c.x>W+20)c.x=-w-rnd(0,W*.3);ctx.globalAlpha=c.a*(st.day?1:.8);ctx.drawImage(sprite(c.tone),c.x,c.y,w,200*c.s)});ctx.globalAlpha=1;
+    if(stars.length){ctx.fillStyle='#fff';const fade=golden()?(st.phase==='dusk'?(st.p-.6)/.4:(.4-st.p)/.4):1;stars.forEach(s=>{ctx.globalAlpha=Math.max(0,fade)*(.35+.65*Math.abs(Math.sin(t*s.f+s.p)));ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()});ctx.globalAlpha=1;if(!golden())shootingStar(dt)}
+    if(golden()&&k!=='storm'&&k!=='fog')sun();
+    else if(fairSky(k)||st.rainbow)st.day?sun():moon();
+    else if(!st.day&&k==='cloud')moon();
+    if(st.rainbow)rainbow();
+    clouds.forEach(c=>{c.x+=c.v*dt;const w=420*c.s;if(c.x>W+20)c.x=-w-rnd(0,W*.3);ctx.globalAlpha=c.a*(st.day||golden()?1:.85);ctx.drawImage(sprite(c.tone),c.x,c.y,w,200*c.s)});ctx.globalAlpha=1;
+    if(golden()||(!st.day&&fairSky(k)))horizon();
+    birds.forEach(b=>{b.x+=b.v*dt;if(b.x>W+60){b.x=-rnd(60,600);b.y=H*rnd(.18,.45)}const fl=Math.sin(t*7+b.ph)*5*b.s;ctx.strokeStyle=golden()?'rgba(40,25,40,.75)':'rgba(30,40,55,.6)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x-9*b.s,b.y-fl);ctx.quadraticCurveTo(b.x-4*b.s,b.y-2,b.x,b.y);ctx.quadraticCurveTo(b.x+4*b.s,b.y-2,b.x+9*b.s,b.y-fl);ctx.stroke()});
     if(k==='storm')lightning(dt);
-    if(drops.length){const sl=Math.min(.45,st.wind/55);ctx.strokeStyle=st.day?'rgba(225,235,250,.55)':'rgba(170,190,220,.5)';ctx.lineWidth=k==='drizzle'?1:1.4;ctx.lineCap='round';ctx.beginPath();
+    if(drops.length){const sl=Math.min(.55,Math.max(st.wind,st.gust*.6)/55);ctx.strokeStyle=st.day?'rgba(225,235,250,.55)':'rgba(170,190,220,.5)';ctx.lineWidth=k==='drizzle'?1:1.4;ctx.lineCap='round';ctx.beginPath();
       drops.forEach(d=>{d.y+=d.v*dt;d.x+=d.v*dt*sl;if(d.y>H){if(Math.random()<.35)splash.push({x:d.x,y:H-rnd(0,H*.06),r:0,l:.3});d.y=-d.l-rnd(0,H*.3);d.x=rnd(-.3,1.05)*W}if(d.y>-d.l){ctx.moveTo(d.x,d.y);ctx.lineTo(d.x-d.l*sl,d.y-d.l)}});ctx.stroke();
       ctx.lineWidth=1;splash=splash.filter(p=>{p.l-=dt;p.r+=dt*28;if(p.l<=0)return false;ctx.globalAlpha=p.l/.3*.6;ctx.beginPath();ctx.ellipse(p.x,p.y,p.r,p.r*.3,0,0,7);ctx.stroke();return true});ctx.globalAlpha=1}
+    if(hail.length){ctx.fillStyle='rgba(240,248,255,.95)';hail.forEach(h=>{h.y+=h.v*dt;if(h.y>H-h.r&&!h.b){h.b=1;h.v=-rnd(120,220)}else if(h.b){h.v+=900*dt;if(h.y>H+10){h.y=-rnd(0,H*.5);h.x=Math.random()*W;h.v=rnd(500,800);h.b=0}}ctx.beginPath();ctx.arc(h.x,h.y,h.r,0,7);ctx.fill()})}
     if(flakes.length){ctx.fillStyle='rgba(255,255,255,.9)';flakes.forEach(f=>{f.y+=f.v*dt;f.x+=Math.sin(t+f.p)*12*dt+st.wind*dt*.5;if(f.y>H){f.y=-5;f.x=Math.random()*W}ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.fill()})}
     if(fog.length)fog.forEach(f=>{f.x+=f.v*dt;const g=ctx.createLinearGradient(0,f.y-f.h/2,0,f.y+f.h/2);g.addColorStop(0,'rgba(235,238,240,0)');g.addColorStop(.5,'rgba(235,238,240,.45)');g.addColorStop(1,'rgba(235,238,240,0)');ctx.fillStyle=g;const ox=((f.x%W)+W)%W;ctx.fillRect(ox-W,f.y-f.h/2,W*2,f.h);ctx.fillRect(ox-W*2,f.y-f.h/2,W,f.h)});
+    if(gusts.length){ctx.lineCap='round';gusts.forEach(g=>{g.x+=g.v*dt;if(g.x>W+g.l){g.x=-g.l-rnd(0,W*.6);g.y=rnd(.1,.9)*H}ctx.strokeStyle=`rgba(255,255,255,${g.a})`;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(g.x,g.y);ctx.quadraticCurveTo(g.x+g.l*.5,g.y+g.l*g.c,g.x+g.l,g.y);ctx.stroke()})}
+    leaves.forEach(l=>{l.x+=l.v*dt;l.y+=Math.sin(t*3+l.ph)*40*dt;l.rot+=l.vr*dt;if(l.x>W+20){l.x=-rnd(20,W*.5);l.y=rnd(.3,.95)*H}ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.rot);ctx.fillStyle=l.col;ctx.beginPath();ctx.ellipse(0,0,l.r,l.r*.45,0,0,7);ctx.fill();ctx.restore()});
+    if(st.hot)heatHaze();
     if(flash>0){ctx.fillStyle=`rgba(235,240,255,${flash*.5})`;ctx.fillRect(0,0,W,H);flash=Math.max(0,flash-dt*3.2)}
   }
   function frame(ts){const dt=last?Math.min(.05,(ts-last)/1000):0.016;last=ts;t+=dt;draw(dt);if(!reduceMotion)raf=requestAnimationFrame(frame)}
-  return {start(s){this.stop();setup(s);last=0;raf=requestAnimationFrame(frame)},stop(){if(raf)cancelAnimationFrame(raf);raf=0},update(s){if(st&&s&&(s.kind!==st.kind||s.day!==st.day))setup(s);else if(st&&s)Object.assign(st,s)}};
+  return {start(s){this.stop();setup(s);last=0;raf=requestAnimationFrame(frame)},stop(){if(raf)cancelAnimationFrame(raf);raf=0},update(s){if(st&&s&&(s.kind!==st.kind||s.day!==st.day||s.phase!==st.phase||Math.abs((s.p||0)-(st.p||0))>.15||(s.gust>=40)!==(st.gust>=40)))setup(s);else if(st&&s)Object.assign(st,s)}};
+}
+/* a short extra line under the weather description */
+function wxDetail(w){
+  const bits=[];
+  if(w.phase==='dusk'&&w.sunset)bits.push('Sunset '+fmtTime(w.sunset));
+  if(w.phase==='dawn'&&w.sunrise)bits.push('Sunrise '+fmtTime(w.sunrise));
+  if(w.gust>=40)bits.push('Windy · gusts '+Math.round(w.gust)+' km/h');else if(w.wind>=28)bits.push('Windy · '+Math.round(w.wind)+' km/h');
+  if(w.code===96||w.code===99)bits.push('Hail possible');
+  if(w.day&&w.temp>=33&&!w.phase)bits.push('Hot day');
+  if(!w.day&&!w.phase&&(w.kind==='clear'||w.kind==='mostly'||w.kind==='partly')){const f=moonPhase(new Date());const n=f<.03||f>.97?'New moon':f<.22?'Waxing crescent':f<.28?'First quarter':f<.47?'Waxing gibbous':f<.53?'Full moon':f<.72?'Waning gibbous':f<.78?'Last quarter':'Waning crescent';bits.push(n)}
+  return bits.join(' · ');
 }
 /* every Nth slide is the live weather; the rest are photos */
 function Slides(el,big){
   const f=Fader(el),cv=document.createElement('canvas'),lab=document.createElement('div');cv.className='wxscene';lab.className='wxlabel'+(big?' big':'');el.appendChild(cv);el.appendChild(lab);
   const sc=WxScene(cv);let n=0,on=false,hideT;
   function showWx(w){if(!w)return false;clearTimeout(hideT);if(on)sc.update(w);else sc.start(w);cv.classList.add('on');lab.classList.add('on');on=true;
-    lab.innerHTML=`<span>Now in ${esc(loc().name.split(',')[0])}</span><b>${esc(wxDesc(w.code,w.day))}</b>${big?'':`<em>${Math.round(w.temp)}°</em>`}`;return true}
+    const det=wxDetail(w);lab.innerHTML=`<span>Now in ${esc(loc().name.split(',')[0])}</span><b>${esc(w.phase==='dusk'?wxDesc(w.code,true).replace('Sunny','Clear')+' · sunset':w.phase==='dawn'?wxDesc(w.code,true).replace('Sunny','Clear')+' · sunrise':wxDesc(w.code,w.day))}</b>${det?`<small class="wxdet">${esc(det)}</small>`:''}${big?'':`<em>${Math.round(w.temp)}°</em>`}`;return true}
   function hideWx(){if(!on)return;cv.classList.remove('on');lab.classList.remove('on');on=false;hideT=setTimeout(()=>sc.stop(),1600)}
   return {
     async next(force){
@@ -1123,6 +1219,7 @@ async function checkBackend(){
     else{n.textContent='Out of date – in Apps Script paste the latest Code.gs, then Deploy › Manage deployments › pencil › Version: New version › Deploy';n.style.color='var(--red)'}
   }catch(e){const n=$('#beVerNote');if(n)n.textContent='Couldn\'t check: '+e.message}
 }
+const PREVIEWS=[['Sunny',{code:0,day:true}],['Partly cloudy',{code:2,day:true}],['Cloudy',{code:3,day:true}],['Rain',{code:63,day:true}],['Heavy rain',{code:65,day:true,precip:6}],['Showers + rainbow',{code:80,day:true,cloud:50}],['Storm',{code:95,day:true,wind:35}],['Hail storm',{code:96,day:true,wind:40,gust:60}],['Windy',{code:1,day:true,wind:35,gust:55}],['Heatwave',{code:0,day:true,temp:38}],['Fog',{code:45,day:true}],['Sunrise',{code:1,day:true,phase:'dawn',p:.55}],['Sunset',{code:2,day:true,phase:'dusk',p:.4}],['Dusk',{code:0,day:false,phase:'dusk',p:.85}],['Clear night',{code:0,day:false}],['Night rain',{code:61,day:false}]];
 function folderStat(f){const st=S.photoStats&&S.photoStats[f.id];if(!st)return f.count!=null?esc(f.count)+' files':'';if(st.error)return 'Can\'t open this folder – check it\'s shared with the household account';
   const p=[st.photos+' photo'+(st.photos===1?'':'s')];if(st.videos)p.push(st.videos+' video'+(st.videos===1?'':'s'));if(st.tooBig)p.push(st.tooBig+' video'+(st.tooBig===1?'':'s')+' too large (over 30 MB) – skipped');return esc(p.join(' · '))}
 function renderSettings(){
@@ -1135,8 +1232,9 @@ function renderSettings(){
     <label class="row wideonly"><span>Fridge mode<small>Photo slideshow when nobody's touched it, and keeps the screen awake</small></span><input type="checkbox" class="sw" data-dev="fridge" ${dev.fridge?'checked':''}></label>
     <label class="row wideonly"><span>Start slideshow after</span><select data-dev="idleMin">${[1,2,3,5,10,15,30].map(n=>opt(n,n+' min idle',dev.idleMin)).join('')}</select></label>
     <label class="row"><span>Theme</span><select data-dev="theme">${opt('auto','Match device',dev.theme)}${opt('light','Light',dev.theme)}${opt('dark','Dark',dev.theme)}</select></label>
+    <div class="row"><span>App version<small>${(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'Home Screen app':'Browser'} · screen fix ${window.__gap||0}px</small></span><b>v${APP_VERSION}</b></div>
     <div class="row wideonly"><span>Preview the slideshow<small>Tap the photo to come back</small></span><button class="btn" data-act="preview">Show</button></div>
-    <div class="fld wideonly" style="padding-bottom:6px"><span>Preview a weather scene</span><div class="chips">${[['clear',1,0,'Sunny'],['partly',1,2,'Partly cloudy'],['cloud',1,3,'Cloudy'],['rain',1,63,'Rain'],['rain',1,65,'Heavy rain'],['storm',1,95,'Storm'],['fog',1,45,'Fog'],['clear',0,0,'Clear night'],['rain',0,61,'Night rain']].map(x=>`<button type="button" data-act="pv-wx" data-k="${x[0]}" data-d="${x[1]}" data-c="${x[2]}">${x[3]}</button>`).join('')}</div></div>
+    <div class="fld wideonly" style="padding-bottom:6px"><span>Preview a weather scene</span><div class="chips">${PREVIEWS.map((x,i)=>`<button type="button" data-act="pv-wx" data-i="${i}">${x[0]}</button>`).join('')}</div></div>
   </section>
   <section class="sgroup"><h3>Connection</h3>
     ${dev.demo&&CFG?`<p class="hint">This device is showing <b>sample data</b>. Enter your household PIN to connect it.</p>
@@ -1211,7 +1309,7 @@ $('#setBody').addEventListener('input',e=>{const t=e.target;if(t.dataset.pi!=nul
 $('#setBody').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,D=draft();
   if(a==='preview'){closeSettings();if(!$('#setV').classList.contains('open'))startSS()}
-  else if(a==='pv-wx'){closeSettings();if(!$('#setV').classList.contains('open')){const w=currentWx()||{wind:12,precip:0,cloud:50,temp:26};startSS(Object.assign({},w,{kind:b.dataset.k,day:b.dataset.d==='1',code:+b.dataset.c,wind:b.dataset.k==='storm'?35:w.wind,precip:b.dataset.c==='65'?6:w.precip}))}}
+  else if(a==='pv-wx'){closeSettings();if(!$('#setV').classList.contains('open')){const base=currentWx()||{wind:12,gust:15,precip:0,cloud:50,temp:26,lat:-27};const o=PREVIEWS[+b.dataset.i][1];startSS(Object.assign({},base,{phase:'',p:0,gust:Math.min(base.gust||0,30),wind:Math.min(base.wind||0,20),temp:Math.min(base.temp||26,30)},o,{kind:wxKind(o.code)}))}}
   else if(a==='unlock'){const pin=await askPin();if(pin!=null){S.unlocked=true;S.pin=pin;renderSettings()}}
   else if(a==='save-pin'){
     const np=$('#newPin').value.replace(/\D/g,''),msg=$('#pinMsg');
