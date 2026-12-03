@@ -145,6 +145,8 @@ button{cursor:pointer}
 .fader{position:absolute;inset:0}
 .fader img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.4s ease}
 .fader img.on{opacity:1}
+.fader video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease;background:#000}
+.fader video.on{opacity:1}
 .phcap{position:absolute;left:12px;bottom:10px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .wxscene{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.4s ease;pointer-events:none}
 .wxscene.on{opacity:1}
@@ -665,9 +667,29 @@ async function photoSrc(id){
   const p=await api('photo',{id});const u='data:'+p.mime+';base64,'+p.data;photoCache.set(id,u);
   if(photoCache.size>30)photoCache.delete(photoCache.keys().next().value);return u;
 }
+/* videos: ids from the back end start with "v:"; played muted, decoded into a local blob */
+const isVid=id=>String(id).slice(0,2)==='v:';
+const vidCache=new Map();
+async function videoSrc(id){
+  if(vidCache.has(id))return vidCache.get(id);
+  let url;
+  if(dev.demo&&window.__demoVideo)url=window.__demoVideo;
+  else{const p=await api('photo',{id:id.slice(2)});const bin=atob(p.data),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);url=URL.createObjectURL(new Blob([arr],{type:p.mime||'video/mp4'}))}
+  vidCache.set(id,url);
+  if(vidCache.size>3){const k=vidCache.keys().next().value;const u=vidCache.get(k);vidCache.delete(k);if(u.indexOf('blob:')===0)setTimeout(()=>URL.revokeObjectURL(u),5000)}
+  return url;
+}
 function Fader(el){
   const a=document.createElement('img'),b=document.createElement('img');a.alt='';b.alt='';el.appendChild(a);el.appendChild(b);let front=a;
-  return {show(src){return new Promise(res=>{const back=front===a?b:a;back.onload=()=>{back.classList.add('on');front.classList.remove('on');front=back;res()};back.onerror=()=>res();back.src=src})}};
+  const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute('muted','');v.setAttribute('playsinline','');v.preload='auto';el.appendChild(v);let vT;
+  function hideVid(){if(!v.classList.contains('on'))return;v.classList.remove('on');clearTimeout(vT);vT=setTimeout(()=>{v.pause();v.removeAttribute('src');v.load()},1500)}
+  return {
+    show(src){return new Promise(res=>{const back=front===a?b:a;back.onload=()=>{back.classList.add('on');front.classList.remove('on');front=back;hideVid();res()};back.onerror=()=>res();back.src=src})},
+    showVideo(src){return new Promise(res=>{clearTimeout(vT);let done=false;const fin=d=>{if(done)return;done=true;res(d)};
+      v.oncanplay=()=>{v.oncanplay=null;v.muted=true;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});v.classList.add('on');fin(isFinite(v.duration)?v.duration:10)};
+      v.onerror=()=>fin(-1);v.src=src;v.load();setTimeout(()=>fin(-1),20000)})},
+    stopVideo:hideVid
+  };
 }
 
 /* ---------- live weather scene (animated canvas) ---------- */
@@ -751,31 +773,49 @@ function Slides(el,big){
   return {
     async next(force){
       n++;const every=+(S.settings.weatherEvery==null?3:S.settings.weatherEvery);const ph=S.photos;
-      if(force)return showWx(force);
-      if(S.weather&&(every&&n%every===0||!ph.length)){if(Date.now()-(S.wxAt||0)>10*60000)await loadWeather();if(showWx(currentWx()))return}
-      if(!ph.length){hideWx();return}
-      pi=(pi+1)%ph.length;try{await f.show(await photoSrc(ph[pi]))}catch(e){}hideWx();
-      if(!dev.demo&&ph.length>1)photoSrc(ph[(pi+1)%ph.length]).catch(()=>{});
+      const slide=(+S.settings.photoSeconds||20)*1000;
+      if(force){showWx(force);f.stopVideo();return slide}
+      if(S.weather&&(every&&n%every===0||!ph.length)){if(Date.now()-(S.wxAt||0)>10*60000)await loadWeather();if(showWx(currentWx())){f.stopVideo();return slide}}
+      if(!ph.length){hideWx();return slide}
+      pi=(pi+1)%ph.length;const id=ph[pi];
+      if(isVid(id)){
+        let d=-1;try{d=await f.showVideo(await videoSrc(id))}catch(e){}
+        if(d<0)return 800;            // couldn't play this one (e.g. unsupported format) – move straight on
+        hideWx();return Math.min(60000,Math.max(4000,d*1000+400));
+      }
+      try{await f.show(await photoSrc(id))}catch(e){}hideWx();
+      const nx=ph[(pi+1)%ph.length];if(!dev.demo&&ph.length>1&&!isVid(nx))photoSrc(nx).catch(()=>{});
+      return slide;
     },
     refresh(){if(on&&!this.forced)sc.update(currentWx())},
-    stop(){hideWx()},reset(){n=0;pi=-1}
+    stop(){hideWx();f.stopVideo()},reset(){n=0;pi=-1}
   };
 }
 const tileS=Slides($('#tileFader'),false),ssS=Slides($('#ssFader'),true);
 async function nextTile(){
   const box=$('#panelPhoto');let np=box.querySelector('.noph');
   if(!S.photos.length&&!S.weather){if(!np){np=document.createElement('div');np.className='noph';box.appendChild(np)}np.textContent='Add a Google Drive photo folder in Settings to show family photos here.';return}
-  if(np)np.remove();await tileS.next();
+  if(np)np.remove();const ms=await tileS.next();
   $('#phCap').textContent=dev.demo?'Sample pictures':'';
+  return ms;
 }
-async function loadPhotos(){try{S.photos=await api('photos')||[];}catch(e){S.photos=[]}tileS.reset();nextTile()}
+async function loadPhotos(){if(isPhone())return;try{S.photos=await api('photos')||[];}catch(e){S.photos=[]}}
+let tileT;
+async function tileLoop(){clearTimeout(tileT);let ms=(+S.settings.photoSeconds||20)*1000;try{if(!isPhone()&&!$('#ss').classList.contains('open'))ms=(await nextTile())||ms}catch(e){}tileT=setTimeout(tileLoop,ms)}
 
 /* ---------- slideshow ---------- */
 let lastInput=Date.now(),ssTimer;
 ['pointerdown','keydown','touchstart','wheel'].forEach(t=>addEventListener(t,()=>{lastInput=Date.now()},{passive:true,capture:true}));
 function anyOpen(){return $$('.overlay.open,.setv.open,.welcome.open').length>0}
-function startSS(forceWx){if(!S.photos.length&&!S.weather){toast('Add a photo folder in Settings first');return}$('#ss').classList.add('open');tick();renderSlideOverlay();ssS.reset();ssS.next(forceWx||undefined);clearInterval(ssTimer);ssTimer=setInterval(()=>ssS.next(),(+(S.settings.photoSeconds)||20)*1000)}
-function stopSS(){$('#ss').classList.remove('open');clearInterval(ssTimer);ssS.stop();lastInput=Date.now()}
+let ssGen=0;
+function startSS(forceWx){
+  if(!S.photos.length&&!S.weather){toast('Add a photo folder in Settings first');return}
+  $('#ss').classList.add('open');tick();renderSlideOverlay();tileS.stop();ssS.reset();
+  const g=++ssGen;clearTimeout(ssTimer);
+  const loop=async first=>{if(g!==ssGen)return;let ms=(+S.settings.photoSeconds||20)*1000;try{ms=(await ssS.next(first))||ms}catch(e){}if(g===ssGen)ssTimer=setTimeout(()=>loop(),ms)};
+  loop(forceWx||undefined);
+}
+function stopSS(){ssGen++;$('#ss').classList.remove('open');clearTimeout(ssTimer);ssS.stop();lastInput=Date.now();tileLoop()}
 $('#ss').addEventListener('click',stopSS);
 function renderSlideOverlay(){
   const W=S.weather;$('#ssWx').innerHTML=W?wxIcon(W.current.weather_code,W.current.is_day)+'<span>'+Math.round(W.current.temperature_2m)+'°</span>':'';
@@ -1043,13 +1083,18 @@ function renderSettings(){
   <section class="sgroup"><h3>Shops</h3><p class="hint">Suggestions when adding shopping. Separate with commas.</p>
     <textarea class="inp" data-set="stores" data-list="1">${esc((st.stores||DEFAULT_STORES).join(', '))}</textarea>
   </section>
-  <section class="sgroup"><h3>Photos</h3><p class="hint">Google Drive folders to show. Anyone can share a folder from their own Drive with the household account, then paste its link here.</p>
+  <section class="sgroup"><h3>Photos</h3><p class="hint">Google Drive folders of photos and short videos. Videos play muted, up to 60 seconds each; MP4 files under 25 MB work best. Anyone can share a folder from their own Drive with the household account, then paste its link here.</p>
     ${(st.photoFolders||[]).map((f,i)=>`<div class="folrow"><span>${esc(f.name)}<small class="hint" style="display:block;margin:0">${f.count!=null?esc(f.count)+' photos':''}</small></span><input type="checkbox" class="sw" data-fol="${i}" ${f.enabled!==false?'checked':''} aria-label="Show ${esc(f.name)}"><button class="btn danger" data-act="rm-fol" data-i="${i}">Remove</button></div>`).join('')||'<p class="hint">No folders yet.</p>'}
     <div class="addrow"><input class="inp" id="folAdd" placeholder="https://drive.google.com/drive/folders/…"><button class="btn" data-act="add-fol">Add</button></div>
     <label class="row"><span>Live weather scene<small>An animated picture of what the weather is doing right now, between photos</small></span><select data-set="weatherEvery">${[[3,'After every 2 photos'],[2,'After every photo'],[4,'After every 3 photos'],[6,'After every 5 photos'],[0,'Off']].map(o=>opt(o[0],o[1],st.weatherEvery==null?3:st.weatherEvery)).join('')}</select></label>
     <label class="row"><span>Each photo shows for</span><select data-set="photoSeconds">${[8,15,20,30,60,120].map(n=>opt(n,n<60?n+' seconds':n/60+' min',st.photoSeconds||20)).join('')}</select></label>
   </section>
-  <section class="sgroup"><h3>Household PIN</h3><label class="row"><span>New PIN<small>4–8 digits. Leave blank to keep the current one.</small></span><input class="inp" id="newPin" type="password" inputmode="numeric" maxlength="8" style="max-width:140px"></label></section>
+  <section class="sgroup"><h3>Household PIN</h3>
+    <p class="hint">Used to unlock these settings and to connect new phones. Every device uses the same PIN.</p>
+    ${S.pin==='1234'?'<p class="hint" style="color:var(--red);font-weight:700">Still the starting PIN (1234). Change it before connecting phones.</p>':''}
+    <div class="addrow"><input class="inp" id="newPin" type="password" inputmode="numeric" maxlength="8" value="${esc(S.pin)}" aria-label="Household PIN" style="max-width:200px;font-size:22px;letter-spacing:.25em"><button class="btn" data-act="show-pin">Show</button><button class="btn primary" data-act="save-pin">Save PIN</button></div>
+    <div class="hint" id="pinMsg"></div>
+  </section>
   </div></div>`;
   if(!dev.demo&&!L){}
   if(!dev.demo)drawQR(CFG?location.origin+location.pathname:link);
@@ -1066,7 +1111,6 @@ $('#setBody').addEventListener('change',e=>{
   if(t.dataset.cal){const D=draft();if(!Array.isArray(D.settings.calendars))D.settings.calendars=(S.calendars||[]).filter(c=>c.selected).map(c=>c.id);D.settings.calendars=D.settings.calendars.filter(x=>x!==t.dataset.cal);if(t.checked)D.settings.calendars.push(t.dataset.cal);markDirty();return}
   if(t.dataset.fol){draft().settings.photoFolders[+t.dataset.fol].enabled=t.checked;markDirty();return}
   if(t.dataset.set){const D=draft();D.settings[t.dataset.set]=t.dataset.list?t.value.split(',').map(s=>s.trim()).filter(Boolean):t.value;markDirty();return}
-  if(t.id==='newPin')markDirty();
 });
 $('#setBody').addEventListener('input',e=>{const t=e.target;if(t.dataset.pi!=null){draft().people[+t.dataset.pi][t.dataset.pf]=t.value;markDirty()}});
 $('#setBody').addEventListener('click',async e=>{
@@ -1074,6 +1118,15 @@ $('#setBody').addEventListener('click',async e=>{
   if(a==='preview'){closeSettings();if(!$('#setV').classList.contains('open'))startSS()}
   else if(a==='pv-wx'){closeSettings();if(!$('#setV').classList.contains('open')){const w=currentWx()||{wind:12,precip:0,cloud:50,temp:26};startSS(Object.assign({},w,{kind:b.dataset.k,day:b.dataset.d==='1',code:+b.dataset.c,wind:b.dataset.k==='storm'?35:w.wind,precip:b.dataset.c==='65'?6:w.precip}))}}
   else if(a==='unlock'){const pin=await askPin();if(pin!=null){S.unlocked=true;S.pin=pin;renderSettings()}}
+  else if(a==='show-pin'){const i=$('#newPin');const sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'Hide':'Show'}
+  else if(a==='save-pin'){
+    const np=$('#newPin').value.trim(),msg=$('#pinMsg');
+    if(!/^\d{4,8}$/.test(np)){msg.textContent='The PIN must be 4 to 8 digits.';return}
+    if(np===S.pin){msg.textContent='That\'s already the PIN.';return}
+    b.disabled=true;msg.textContent='Saving…';
+    try{const r=await api('saveSettings',{pin:S.pin,settings:S.settings,people:S.people,newPin:np});S.pin=np;S.settings=r.settings;S.people=r.people;toast('PIN changed');renderSettings();$('#pinMsg').textContent='Saved. Use this PIN to unlock settings and connect phones.'}
+    catch(err){msg.textContent='Couldn\'t save: '+err.message;b.disabled=false}
+  }
   else if(a==='lock'){S.unlocked=false;S.pin='';renderSettings()}
   else if(a==='add-person'){D.people.push({id:'p'+rid(),name:'',email:'',color:COLOURS[D.people.length%COLOURS.length]});markDirty();renderSettings();const ins=$$('[data-pf=name]');if(ins.length)ins[ins.length-1].focus()}
   else if(a==='rm-person'){D.people.splice(+b.dataset.i,1);markDirty();renderSettings()}
@@ -1097,7 +1150,7 @@ async function searchLoc(){
 }
 function abbrState(s){return ({Queensland:'QLD','New South Wales':'NSW',Victoria:'VIC','South Australia':'SA','Western Australia':'WA',Tasmania:'TAS','Northern Territory':'NT','Australian Capital Territory':'ACT'})[s]||s}
 $('#saveBtn').onclick=async()=>{
-  const D=draft();const np=$('#newPin')?$('#newPin').value.trim():'';
+  const D=draft();const np='';
   if(np&&!/^\d{4,8}$/.test(np)){toast('PIN must be 4–8 digits');return}
   const bad=D.people.find(p=>!p.name.trim()||(p.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email.trim())));if(bad){toast('Each person needs a name and a valid email');return}
   $('#saveBtn').disabled=true;
@@ -1194,7 +1247,7 @@ async function demoApi(action,data){
     case 'updateEvent':{const ev=d.events.find(x=>x.id===data.id);if(!ev)throw new Error('That event has already been removed');if(ev.recurring)throw new Error('This is a repeating event – please change it in Google Calendar');ro(ev.calId);ro(data.event.calId);demoStoreEvent(data.event,ev);save();return ev}
     case 'deleteEvent':{const ev=d.events.find(x=>x.id===data.id);if(!ev)return true;if(ev.recurring)throw new Error('This is a repeating event – please change it in Google Calendar');ro(ev.calId);d.events=d.events.filter(x=>x!==ev);save();return true}
     case 'calendars':return d.calendars.map(c=>Object.assign({},c,{selected:Array.isArray(d.settings.calendars)?d.settings.calendars.indexOf(c.id)>=0:c.selected}));
-    case 'photos':return d.settings.photoFolders.some(f=>f.enabled!==false)?['s0','s1','s2','s3','s4','s5']:[];
+    case 'photos':return d.settings.photoFolders.some(f=>f.enabled!==false)?['s0','s1'].concat(window.__demoVideo?['v:demo']:[],['s2','s3','s4','s5']):[];
     case 'checkPin':pin();return true;
     case 'saveSettings':pin();d.settings=data.settings;d.people=data.people;if(data.newPin)d.pin=data.newPin;save();return {settings:d.settings,people:d.people};
     case 'addCalendar':pin();if(!d.calendars.some(c=>c.id===data.id)){d.calendars.push({id:data.id,name:data.id,color:COLOURS[d.calendars.length%COLOURS.length],selected:true,owned:false});save()}return true;
@@ -1209,11 +1262,10 @@ function boot(){
   if(booted)return;booted=true;
   demoBanner();tick();setInterval(tick,1000);setView(isPhone()?'list':'dash');loadCalendars();
   addEventListener('resize',()=>{const v=$('#grid').dataset.view;if(isPhone()&&v==='dash')setView('list');else if(v==='cal')drawCal(CV.cache.get(cvKey()))});
-  refreshState().then(()=>{loadWeather();loadEvents();loadPhotos()});
+  refreshState().then(()=>{loadWeather();loadEvents();loadPhotos().then(tileLoop)});
   renderList();renderAgenda();renderWeather();
   setInterval(()=>{if(document.visibilityState==='visible'&&!S.pending.size)refreshState()},20000);
   setInterval(loadEvents,10*60000);setInterval(loadWeather,10*60000);setInterval(loadPhotos,60*60000);
-  setInterval(()=>{if(!$('#ss').classList.contains('open'))nextTile()},(+(S.settings.photoSeconds)||20)*1000);
   setInterval(()=>{renderAgenda();if(!anyOpen())renderList()},5*60000);
   keepAwake();
   if('serviceWorker' in navigator&&!inFrame&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -122,6 +122,8 @@ Shared family calendars and *Holidays in Australia* work the same way. Anything 
 3. They copy the folder's link (Share › Copy link).
 4. On the fridge: **Settings › Unlock › Photos**. Paste the link, tap **Add**, then **Save changes**.
 
+**Short videos work too.** Drop them in the same folder and they play muted in the slideshow, each for its full length up to 60 seconds. MP4 files under 25 MB work best. iPhone videos usually play fine, but if one won't play on the tablet, the slideshow simply skips it.
+
 You can add several folders and switch each one on or off. To switch to someone else's photos, add their folder and turn the old one off. Nobody has to log in on the fridge. New photos dropped into a folder appear within about 30 minutes.
 
 ---
