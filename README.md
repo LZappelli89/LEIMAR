@@ -18,6 +18,7 @@ Allow about 30–45 minutes the first time.
 |---|---|
 | `index.html` | The whole app |
 | `manifest.webmanifest`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png` | Let phones and tablets install it like an app |
+| `config.js` | Your back end web app URL, so phones can connect with just the PIN |
 | `Code.gs` | The Google back end. It goes into Apps Script, **not** GitHub |
 | `README.md` | This guide |
 
@@ -82,10 +83,19 @@ The repository is public, but it only contains the app's code. Your list, calend
 - In Android settings, set the screen timeout to the maximum. Fully Kiosk can also keep the screen on and dim it at night.
 - Mount it near a power point and leave it plugged in.
 
+## Step 4b – Let phones connect with just the PIN
+
+1. Open `config.js` and paste your **Web app URL** between the quotes after `api:`. Then upload `config.js` to GitHub with the other files.
+2. On a connected device, change the household PIN from 1234: **Settings › Unlock › Household PIN**. Use 6 digits or more if you can. The PIN now lets a device join the household, and phones refuse to connect while it's still 1234.
+3. Any new device now just shows **Enter your household PIN**.
+   - After 8 wrong tries, connecting is locked for 30 minutes.
+
+The URL in `config.js` is public on GitHub, but it's useless on its own. Nothing can be read without the PIN or the household key.
+
 ## Step 5 – Add the phones
 
-1. On the fridge: **Settings › Connection › Add a phone** shows a QR code.
-2. Scan it with each phone's camera. The app opens already connected.
+1. On the fridge: **Settings › Connection › Add a phone** shows a QR code. Scan it with each phone's camera.
+2. **iPhone:** add it to the Home Screen *first*, then open it from the Home Screen and enter the PIN. iPhone Home Screen apps keep their own separate storage, so a connection made in Safari doesn't carry over.
 3. Install it on the home screen:
    - **iPhone:** in Safari, tap **Share › Add to Home Screen**.
    - **Android:** in Chrome, tap **⋮ › Add to Home screen** (or **Install app**).
