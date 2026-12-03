@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#15181f">
+<meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Home Hub">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -30,8 +30,6 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 html{background:var(--panel)}
 html.ssopen{background:#000}
-/* iOS Home Screen apps can get a viewport shorter than the screen; --gap stretches full-screen layers to the real bottom edge */
-#app,.ss,.overlay,.setv,.welcome,.savebar{bottom:calc(-1 * var(--gap,0px))!important}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .hidden{display:none!important}
@@ -559,21 +557,8 @@ function wxIcon(code,day){
 }
 
 /* ---------- iOS Home Screen viewport gap ---------- */
-const APP_VERSION=20;
-function fixGap(){
-  let g=0;
-  try{
-    const standalone=window.navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
-    if(standalone&&screen&&screen.height){
-      const pr=document.createElement('div');pr.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:1px;visibility:hidden;pointer-events:none';
-      (document.body||document.documentElement).appendChild(pr);const fb=pr.getBoundingClientRect().bottom;pr.remove();
-      const land=window.innerWidth>window.innerHeight;const sh=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
-      g=Math.round(sh-Math.min(fb||window.innerHeight,window.innerHeight));if(g<0||g>140)g=0;
-    }
-  }catch(e){}
-  window.__gap=g;document.documentElement.style.setProperty('--gap',g+'px');
-}
-fixGap();addEventListener('load',fixGap);setTimeout(fixGap,600);addEventListener('resize',()=>setTimeout(fixGap,50));addEventListener('orientationchange',()=>setTimeout(fixGap,300));
+const APP_VERSION=21;
+window.__gap=0;
 /* ---------- theme ---------- */
 function applyTheme(){const r=document.documentElement;if(dev.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',dev.theme)}
 applyTheme();
@@ -1232,7 +1217,7 @@ function renderSettings(){
     <label class="row wideonly"><span>Fridge mode<small>Photo slideshow when nobody's touched it, and keeps the screen awake</small></span><input type="checkbox" class="sw" data-dev="fridge" ${dev.fridge?'checked':''}></label>
     <label class="row wideonly"><span>Start slideshow after</span><select data-dev="idleMin">${[1,2,3,5,10,15,30].map(n=>opt(n,n+' min idle',dev.idleMin)).join('')}</select></label>
     <label class="row"><span>Theme</span><select data-dev="theme">${opt('auto','Match device',dev.theme)}${opt('light','Light',dev.theme)}${opt('dark','Dark',dev.theme)}</select></label>
-    <div class="row"><span>App version<small>${(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'Home Screen app':'Browser'} · screen fix ${window.__gap||0}px</small></span><b>v${APP_VERSION}</b></div>
+    <div class="row"><span>App version<small>${(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'Home Screen app':'Browser'}</small></span><b>v${APP_VERSION}</b></div>
     <div class="row wideonly"><span>Preview the slideshow<small>Tap the photo to come back</small></span><button class="btn" data-act="preview">Show</button></div>
     <div class="fld wideonly" style="padding-bottom:6px"><span>Preview a weather scene</span><div class="chips">${PREVIEWS.map((x,i)=>`<button type="button" data-act="pv-wx" data-i="${i}">${x[0]}</button>`).join('')}</div></div>
   </section>
