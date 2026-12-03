@@ -334,6 +334,8 @@ textarea.inp{min-height:70px;resize:vertical}
 .sheetfoot{display:flex;gap:8px;margin-top:20px}
 .sheetfoot .sp{flex:1}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}
+.pinbox{-webkit-text-security:disc}.pinbox.shown{-webkit-text-security:none}
+.pinrow{display:flex;gap:8px;align-items:center}.pinrow .inp{flex:1}
 .evrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 #evTimes{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .adsw{display:flex;align-items:center;gap:8px;font-weight:700}
@@ -415,7 +417,7 @@ textarea.inp{min-height:70px;resize:vertical}
 <div class="overlay" id="pinOv">
   <form class="sheet" id="pinForm" style="max-width:380px">
     <h2>Enter household PIN</h2>
-    <input class="inp" id="pinInp" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" style="font-size:26px;letter-spacing:.3em;text-align:center">
+    <div class="pinrow"><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="inp pinbox" id="pinInp" maxlength="8" aria-label="PIN" style="font-size:26px;letter-spacing:.3em;text-align:center"><button type="button" class="btn" data-showpin="pinInp">Show</button></div>
     <div class="hint" id="pinErr"></div>
     <div class="sheetfoot"><span class="sp"></span><button type="button" class="btn" id="pinCancel">Cancel</button><button class="btn primary" type="submit">Unlock</button></div>
   </form>
@@ -451,7 +453,7 @@ textarea.inp{min-height:70px;resize:vertical}
     <h1>Home Hub</h1>
     <form id="wPinBox" class="hidden" autocomplete="off">
       <p class="hint" style="font-size:15px">Enter your household PIN to connect this device.</p>
-      <input class="inp" id="wPin" type="password" inputmode="numeric" maxlength="8" aria-label="Household PIN" style="font-size:30px;letter-spacing:.35em;text-align:center;margin-top:8px">
+      <div class="pinrow" style="margin-top:8px"><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="inp pinbox" id="wPin" maxlength="8" aria-label="Household PIN" style="font-size:30px;letter-spacing:.35em;text-align:center"><button type="button" class="btn" data-showpin="wPin">Show</button></div>
       <div class="hint" id="wPinErr"></div>
       <div class="sheetfoot"><button type="button" class="linkbtn" id="wShowManual">Use URL and key instead</button><span class="sp"></span><button class="btn primary" type="submit">Connect</button></div>
     </form>
@@ -1050,7 +1052,7 @@ function renderSettings(){
   </section>
   <section class="sgroup"><h3>Connection</h3>
     ${dev.demo&&CFG?`<p class="hint">This device is showing <b>sample data</b>. Enter your household PIN to connect it.</p>
-      <label class="fld"><span>Household PIN</span><input class="inp" id="cPin" type="password" inputmode="numeric" maxlength="8" style="max-width:220px;font-size:22px;letter-spacing:.3em"></label><div class="hint" id="cErr"></div>
+      <label class="fld"><span>Household PIN</span><span class="pinrow" style="max-width:320px"><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="inp pinbox" id="cPin" maxlength="8" style="font-size:22px;letter-spacing:.3em"><button type="button" class="btn" data-showpin="cPin">Show</button></span></label><div class="hint" id="cErr"></div>
       <div class="sheetfoot"><button class="btn" data-act="reset-demo">Reset sample data</button><span class="sp"></span><button class="btn primary" data-act="connect-pin">Connect</button></div>`
     :dev.demo?`<p class="hint">This device is showing <b>sample data</b>. Paste your back end details to connect it to your household.</p>
       <label class="fld"><span>Back end web app URL</span><input class="inp" id="cUrl" placeholder="https://script.google.com/macros/s/…/exec"></label>
@@ -1092,7 +1094,7 @@ function renderSettings(){
   <section class="sgroup"><h3>Household PIN</h3>
     <p class="hint">Used to unlock these settings and to connect new phones. Every device uses the same PIN.</p>
     ${S.pin==='1234'?'<p class="hint" style="color:var(--red);font-weight:700">Still the starting PIN (1234). Change it before connecting phones.</p>':''}
-    <div class="addrow"><input class="inp" id="newPin" type="password" inputmode="numeric" maxlength="8" value="${esc(S.pin)}" aria-label="Household PIN" style="max-width:200px;font-size:22px;letter-spacing:.25em"><button class="btn" data-act="show-pin">Show</button><button class="btn primary" data-act="save-pin">Save PIN</button></div>
+    <div class="addrow"><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="inp pinbox" id="newPin" maxlength="8" value="${esc(S.pin)}" aria-label="Household PIN" style="max-width:200px;font-size:22px;letter-spacing:.25em"><button class="btn" data-showpin="newPin">Show</button><button class="btn primary" data-act="save-pin">Save PIN</button></div>
     <div class="hint" id="pinMsg"></div>
   </section>
   </div></div>`;
@@ -1118,9 +1120,8 @@ $('#setBody').addEventListener('click',async e=>{
   if(a==='preview'){closeSettings();if(!$('#setV').classList.contains('open'))startSS()}
   else if(a==='pv-wx'){closeSettings();if(!$('#setV').classList.contains('open')){const w=currentWx()||{wind:12,precip:0,cloud:50,temp:26};startSS(Object.assign({},w,{kind:b.dataset.k,day:b.dataset.d==='1',code:+b.dataset.c,wind:b.dataset.k==='storm'?35:w.wind,precip:b.dataset.c==='65'?6:w.precip}))}}
   else if(a==='unlock'){const pin=await askPin();if(pin!=null){S.unlocked=true;S.pin=pin;renderSettings()}}
-  else if(a==='show-pin'){const i=$('#newPin');const sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'Hide':'Show'}
   else if(a==='save-pin'){
-    const np=$('#newPin').value.trim(),msg=$('#pinMsg');
+    const np=$('#newPin').value.replace(/\D/g,''),msg=$('#pinMsg');
     if(!/^\d{4,8}$/.test(np)){msg.textContent='The PIN must be 4 to 8 digits.';return}
     if(np===S.pin){msg.textContent='That\'s already the PIN.';return}
     b.disabled=true;msg.textContent='Saving…';
@@ -1162,13 +1163,16 @@ $('#discardBtn').onclick=()=>{S.draft=null;S.dirty=false;$('#saveBar').classList
 let pinRes;
 function askPin(){$('#pinInp').value='';$('#pinErr').textContent='';$('#pinOv').classList.add('open');setTimeout(()=>$('#pinInp').focus(),50);return new Promise(r=>{pinRes=r})}
 $('#pinCancel').onclick=()=>{$('#pinOv').classList.remove('open');pinRes&&pinRes(null)};
-$('#pinForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('#pinInp').value.trim();try{await api('checkPin',{pin:p});$('#pinOv').classList.remove('open');pinRes(p)}catch(err){$('#pinErr').textContent=err.message;$('#pinInp').select()}});
+$('#pinForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('#pinInp').value.replace(/\D/g,'');try{await api('checkPin',{pin:p});$('#pinOv').classList.remove('open');pinRes(p)}catch(err){$('#pinErr').textContent=err.message;$('#pinInp').select()}});
 
+/* PIN boxes: digits only, with Show/Hide (plain boxes so phones don't autofill saved passwords) */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-showpin]');if(!b)return;e.preventDefault();const i=document.getElementById(b.dataset.showpin);if(!i)return;const on=i.classList.toggle('shown');b.textContent=on?'Hide':'Show'});
+document.addEventListener('input',e=>{const t=e.target;if(t.classList&&t.classList.contains('pinbox')){const v=t.value.replace(/\D/g,'');if(v!==t.value)t.value=v}});
 /* ---------- connecting ---------- */
 const CFG=(window.HOME_HUB&&typeof window.HOME_HUB.api==='string'&&/^https:\/\/script\.google\.com\//.test(window.HOME_HUB.api.trim()))?window.HOME_HUB.api.trim():'';
 function parseLink(t){const m=String(t||'').match(/#connect=([^\s]+)/);if(!m)return null;try{const c=JSON.parse(atob(decodeURIComponent(m[1])));return c.api&&c.key?c:null}catch(e){return null}}
 async function pairWithPin(pin,errEl){
-  pin=String(pin||'').trim();if(!pin){errEl.textContent='Enter the household PIN.';return}
+  pin=String(pin||'').replace(/\D/g,'');if(!pin){errEl.textContent='Enter the household PIN.';return}
   errEl.textContent='Checking…';
   try{
     const r=await fetchT(CFG,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'pair',data:{pin}})},25000);
