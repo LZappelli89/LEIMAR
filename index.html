@@ -444,6 +444,31 @@ input[type=date].inp,input[type=time].inp{padding-left:10px;padding-right:8px}
   <div class="savebar hidden" id="saveBar"><span class="hint" style="margin:0 auto 0 0;align-self:center">Unsaved household changes</span><button class="btn" id="discardBtn">Discard</button><button class="btn primary" id="saveBtn">Save changes</button></div>
 </div>
 
+<style>
+.galv{position:fixed;inset:0;z-index:38;background:var(--bg);display:none;flex-direction:column}
+.galv.open{display:flex}
+.galhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:max(14px,calc(env(safe-area-inset-top) + 20px)) 16px 10px;flex:none}
+.galhead h2{margin:0;font-size:22px;flex:1;min-width:0;order:1}
+.galbtns{display:flex;gap:8px;order:1}
+@media (max-width:520px){.galbtns{order:3;width:100%}.galbtns .btn{flex:1}}
+.galgrid{flex:1;overflow-y:auto;padding:0 16px max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;align-content:start}
+.gtile{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--panel2);cursor:pointer}
+.gtile img{width:100%;height:100%;object-fit:cover;display:block}
+.gtile .gvid{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px}
+.gtile .gbig{position:absolute;right:6px;top:6px;background:#cf3527;color:#fff;font-size:10px;font-weight:800;border-radius:6px;padding:2px 5px}
+.gtile .gchk{position:absolute;right:6px;bottom:6px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.25);display:grid;place-items:center}
+.gtile .gchk svg{width:15px;height:15px;color:#fff;opacity:0}
+.gtile.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.gtile.sel .gchk{background:var(--accent);border-color:var(--accent)}.gtile.sel .gchk svg{opacity:1}
+.galstat{padding:0 16px 8px;font-size:13px;color:var(--muted);font-weight:600;min-height:18px}
+</style>
+<div class="galv" id="galOv">
+  <div class="galhead"><h2>Photos &amp; videos <span class="sub" id="galCount"></span></h2>
+    <button class="iconbtn" id="galClose" aria-label="Close" style="order:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="galbtns"><button class="btn primary" id="galAdd">+ Add</button><button class="btn danger" id="galDel" disabled>Remove</button></div></div>
+  <div class="galstat" id="galStatus">Tap photos to select them for removal. Newest first.</div>
+  <div class="galgrid" id="galGrid"></div>
+  <input type="file" id="galFile" accept="image/*,video/*" multiple class="hidden">
+</div>
 <div class="overlay" id="pinOv">
   <form class="sheet" id="pinForm" style="max-width:380px">
     <h2>Enter household PIN</h2>
@@ -523,7 +548,7 @@ const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 /* ---------- state ---------- */
 const dev=Object.assign({api:'',key:'',me:'',fridge:false,idleMin:3,theme:'auto',demo:false},store.get('fh.device',{}));
 const saveDev=()=>store.set('fh.device',dev);
-const S={items:[],people:[],settings:{},events:[],calendars:null,photos:[],weather:null,wxSample:false,tab:'all',pending:new Map(),draft:null,dirty:false,unlocked:false,pin:'',loaded:false};
+const S={badMedia:new Set(),items:[],people:[],settings:{},events:[],calendars:null,photos:[],weather:null,wxSample:false,tab:'all',pending:new Map(),draft:null,dirty:false,unlocked:false,pin:'',loaded:false};
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 
 /* ---------- icons ---------- */
@@ -561,7 +586,7 @@ function inFS(){return !!(document.fullscreenElement||document.webkitFullscreenE
 function goFS(){if(!dev.fullscreen||inFS()||!canFS())return;const d=document.documentElement;try{const r=(d.requestFullscreen||d.webkitRequestFullscreen).call(d);if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 document.addEventListener('click',goFS,true);document.addEventListener('touchend',goFS,true);
 /* ---------- iOS Home Screen viewport gap ---------- */
-const APP_VERSION=25;
+const APP_VERSION=27;
 window.__gap=0;
 /* ---------- theme ---------- */
 function applyTheme(){const r=document.documentElement;if(dev.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',dev.theme)}
@@ -571,7 +596,7 @@ applyTheme();
 async function fetchT(url,opts,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms||15000);try{return await fetch(url,Object.assign({},opts||{},{signal:c.signal}))}finally{clearTimeout(t)}}
 async function api(action,data){
   if(dev.demo)return demoApi(action,data||{});
-  const r=await fetchT(dev.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:dev.key,action,data:data||{}})},action==='photo'?45000:25000);
+  const r=await fetchT(dev.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:dev.key,action,data:data||{}})},action==='photo'?45000:action==='uploadMedia'?180000:25000);
   let j;try{j=await r.json()}catch(e){throw new Error('The back end did not reply properly – check the URL and that it is deployed for "Anyone".')}
   if(!j.ok)throw new Error(j.error||'Request failed');
   return j.data;
@@ -727,22 +752,35 @@ async function photoSrc(id){
 /* videos: ids from the back end start with "v:"; played muted, decoded into a local blob */
 const isVid=id=>String(id).slice(0,2)==='v:';
 const vidCache=new Map();
-async function videoSrc(id){
-  if(vidCache.has(id))return vidCache.get(id);
-  let url;
-  if(dev.demo&&window.__demoVideo)url=window.__demoVideo;
-  else{const p=await api('photo',{id:id.slice(2)});const bin=atob(p.data),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);url=URL.createObjectURL(new Blob([arr],{type:p.mime||'video/mp4'}))}
-  vidCache.set(id,url);
-  if(vidCache.size>3){const k=vidCache.keys().next().value;const u=vidCache.get(k);vidCache.delete(k);if(u.indexOf('blob:')===0)setTimeout(()=>URL.revokeObjectURL(u),5000)}
-  return url;
+const vidLoading=new Map();
+function b64Bytes(b){const bin=atob(b),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return arr}
+function videoSrc(id){
+  if(vidCache.has(id))return Promise.resolve(vidCache.get(id));
+  if(vidLoading.has(id))return vidLoading.get(id);
+  const pr=(async()=>{
+    let url;
+    if(dev.demo&&window.__demoVideo)url=window.__demoVideo;
+    else{
+      const raw=id.slice(2);let info=null;try{info=await api('videoInfo',{id:raw})}catch(e){}
+      if(!info||info.size<=25*1024*1024){const p=await api('photo',{id:raw});url=URL.createObjectURL(new Blob([b64Bytes(p.data)],{type:p.mime||'video/mp4'}))}
+      else{const CH=8*1024*1024,parts=[];for(let off=0;off<info.size;off+=CH){const r=await api('videoChunk',{id:raw,start:off,end:Math.min(info.size,off+CH)-1});parts.push(b64Bytes(r.data))}
+        url=URL.createObjectURL(new Blob(parts,{type:info.mime||'video/mp4'}))}
+    }
+    vidCache.set(id,url);
+    if(vidCache.size>2){const k=vidCache.keys().next().value;const u=vidCache.get(k);vidCache.delete(k);if(u.indexOf('blob:')===0)setTimeout(()=>URL.revokeObjectURL(u),5000)}
+    return url;
+  })();
+  vidLoading.set(id,pr);pr.catch(()=>S.badMedia.add(id)).finally(()=>vidLoading.delete(id));
+  return pr;
 }
+function prefetchMedia(id){if(!id||dev.demo)return;if(isVid(id)){if(!vidCache.has(id))videoSrc(id).catch(()=>{})}else photoSrc(id).catch(()=>{})}
 function Fader(el){
   const mk=()=>{const d=document.createElement('div'),bg=document.createElement('img'),im=document.createElement('img');d.className='fl';bg.className='fbg';im.className='fim';bg.alt='';im.alt='';bg.setAttribute('aria-hidden','true');d.appendChild(bg);d.appendChild(im);el.appendChild(d);return {d,bg,im}};
   const a=mk(),b=mk();let front=a;
   const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute('muted','');v.setAttribute('playsinline','');v.preload='auto';el.appendChild(v);let vT;
   function hideVid(){if(!v.classList.contains('on'))return;v.classList.remove('on');clearTimeout(vT);vT=setTimeout(()=>{v.pause();v.removeAttribute('src');v.load()},1500)}
   return {
-    show(src){return new Promise(res=>{const back=front===a?b:a;back.im.onload=()=>{back.bg.src=src;back.d.classList.add('on');front.d.classList.remove('on');front=back;hideVid();res()};back.im.onerror=()=>res();back.im.src=src})},
+    show(src){return new Promise(res=>{const back=front===a?b:a;back.im.onload=()=>{back.bg.src=src;back.d.classList.add('on');front.d.classList.remove('on');front=back;hideVid();res(true)};back.im.onerror=()=>res(false);back.im.src=src})},
     showVideo(src){return new Promise(res=>{clearTimeout(vT);let done=false;const fin=d=>{if(done)return;done=true;res(d)};
       v.oncanplay=()=>{v.oncanplay=null;v.muted=true;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});v.classList.add('on');fin(isFinite(v.duration)?v.duration:10)};
       v.onerror=()=>fin(-1);v.src=src;v.load();setTimeout(()=>fin(-1),20000)})},
@@ -955,14 +993,17 @@ function Slides(el,big){
       if(force){showWx(force);f.stopVideo();return wxMs}
       if(S.weather&&(every&&n%every===0||!ph.length)){if(Date.now()-(S.wxAt||0)>10*60000)await loadWeather();if(showWx(currentWx())){f.stopVideo();return wxMs}}
       if(!ph.length){hideWx();return slide}
-      const id=nextMedia();
+      let id=nextMedia();
+      for(let tries=0;id&&isVid(id)&&!vidCache.has(id)&&!dev.demo&&tries<4;tries++){videoSrc(id).catch(()=>{});deck.left.splice(Math.min(deck.left.length,2),0,id);deck.seen.delete(id);id=nextMedia()}
       if(isVid(id)){
         let d=-1;try{d=await f.showVideo(await videoSrc(id))}catch(e){}
-        if(d<0)return 800;            // couldn't play this one (e.g. unsupported format) – move straight on
-        hideWx();return Math.min(60000,Math.max(4000,d*1000+400));
+        if(d<0){S.badMedia.add(id);return 800}            // couldn't play this one (e.g. unsupported format) – move straight on
+        hideWx();prefetchMedia(peekMedia());return Math.min(60000,Math.max(4000,d*1000+400));
       }
-      try{await f.show(await photoSrc(id))}catch(e){}hideWx();
-      const nx=peekMedia();if(!dev.demo&&nx&&!isVid(nx))photoSrc(nx).catch(()=>{});
+      let shown=false;try{shown=await f.show(await photoSrc(id))}catch(e){}
+      if(!shown){S.badMedia.add(id);return 600}   // couldn't load this one – skip it rather than repeat the last photo
+      hideWx();
+      prefetchMedia(peekMedia());
       return slide;
     },
     refresh(){if(on&&!this.forced)sc.update(currentWx())},
@@ -977,13 +1018,13 @@ async function nextTile(){
   $('#phCap').textContent=dev.demo?'Sample pictures':'';
   return ms;
 }
-function setPhotos(r){S.photos=Array.isArray(r)?r:((r&&r.items)||[]);S.photoStats=(r&&r.folders)||null;deck.left=[]}
+function setPhotos(r){S.badMedia.clear();S.photos=Array.isArray(r)?r:((r&&r.items)||[]);S.photoStats=(r&&r.folders)||null;S.photoChecked=(r&&r.checked)||null;deck.left=[]}
 /* Shuffle-bag: every photo/video plays once, in random order, before any repeats.
    Shared by the photo tile and the slideshow, and remembered if the screen restarts. */
 const deck={left:[],seen:new Set(store.get('fh.seen',[])),last:null};
 function shuffled(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=a[i];a[i]=a[j];a[j]=t}return a}
 function nextMedia(){
-  const all=S.photos;if(!all.length)return null;
+  const all=S.photos.filter(id=>!S.badMedia.has(id));if(!all.length)return null;
   const has=new Set(all);deck.left=deck.left.filter(id=>has.has(id));
   if(!deck.left.length){
     let pool=all.filter(id=>!deck.seen.has(id));
@@ -1234,7 +1275,7 @@ async function loadCalendars(){try{S.calendars=await api('calendars')}catch(e){i
 function draft(){if(!S.draft)S.draft={settings:JSON.parse(JSON.stringify(S.settings||{})),people:JSON.parse(JSON.stringify(S.people||[]))};return S.draft}
 function markDirty(){S.dirty=true;$('#saveBar').classList.remove('hidden')}
 function opt(v,l,cur){return `<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`}
-const NEED_BACKEND=16;
+const NEED_BACKEND=19;
 async function checkBackend(){
   try{const r=await api('ping');const v=r&&r.version||0;const el=$('#beVer'),n=$('#beVerNote');if(!el)return;
     el.textContent=v?'v'+v:'old';
@@ -1243,8 +1284,10 @@ async function checkBackend(){
   }catch(e){const n=$('#beVerNote');if(n)n.textContent='Couldn\'t check: '+e.message}
 }
 const PREVIEWS=[['Sunny',{code:0,day:true}],['Partly cloudy',{code:2,day:true}],['Cloudy',{code:3,day:true}],['Rain',{code:63,day:true}],['Heavy rain',{code:65,day:true,precip:6}],['Showers + rainbow',{code:80,day:true,cloud:50}],['Storm',{code:95,day:true,wind:35}],['Hail storm',{code:96,day:true,wind:40,gust:60}],['Windy',{code:1,day:true,wind:35,gust:55}],['Heatwave',{code:0,day:true,temp:38}],['Fog',{code:45,day:true}],['Sunrise',{code:1,day:true,phase:'dawn',p:.55}],['Sunset',{code:2,day:true,phase:'dusk',p:.4}],['Dusk',{code:0,day:false,phase:'dusk',p:.85}],['Clear night',{code:0,day:false}],['Night rain',{code:61,day:false}]];
-function folderStat(f){const st=S.photoStats&&S.photoStats[f.id];if(!st)return f.count!=null?esc(f.count)+' files':'';if(st.error)return 'Can\'t open this folder – check it\'s shared with the household account';
-  const p=[st.photos+' photo'+(st.photos===1?'':'s')];if(st.videos)p.push(st.videos+' video'+(st.videos===1?'':'s'));if(st.tooBig)p.push(st.tooBig+' video'+(st.tooBig===1?'':'s')+' too large (over 30 MB) – skipped');return esc(p.join(' · '))}
+function folderStat(f){const st=S.photoStats&&S.photoStats[f.id];const link=`<a href="https://drive.google.com/drive/folders/${encodeURIComponent(f.id)}" target="_blank" rel="noopener">Open in Google Drive</a>`;
+  if(!st)return (f.count!=null?esc(f.count)+' files · ':'')+link;if(st.error)return 'Can\'t open this folder – check it\'s shared with the household account · '+link;
+  const p=[st.photos+' photo'+(st.photos===1?'':'s')];if(st.videos)p.push(st.videos+' video'+(st.videos===1?'':'s'));if(st.subfolders)p.push('incl. '+st.subfolders+' subfolder'+(st.subfolders===1?'':'s'));if(st.tooBig)p.push(st.tooBig+' video'+(st.tooBig===1?'':'s')+' too large (over 300 MB) – skipped');
+  const ck=S.photoChecked?' · checked '+fmtTime(new Date(S.photoChecked)):'';return esc(p.join(' · ')+ck)+' · '+link}
 function renderSettings(){
   const D=draft(),st=D.settings,L=!S.unlocked,cals=S.calendars;
   const selCal=c=>Array.isArray(st.calendars)?st.calendars.indexOf(c.id)>=0:!!c.selected;
@@ -1296,10 +1339,11 @@ function renderSettings(){
   <section class="sgroup"><h3>Shops</h3><p class="hint">Suggestions when adding shopping. Separate with commas.</p>
     <textarea class="inp" data-set="stores" data-list="1">${esc((st.stores||DEFAULT_STORES).join(', '))}</textarea>
   </section>
-  <section class="sgroup"><h3>Photos</h3><p class="hint">Google Drive folders of photos and short videos. Videos play muted, up to 60 seconds each; MP4 files under 25 MB work best. Anyone can share a folder from their own Drive with the household account, then paste its link here.</p>
+  <section class="sgroup"><h3>Photos</h3><p class="hint">Google Drive folders of photos and short videos. Videos play muted, up to 60 seconds each, and can be up to 300 MB – they download in the background before they play. Anyone can share a folder from their own Drive with the household account, then paste its link here.</p>
     ${(st.photoFolders||[]).map((f,i)=>`<div class="folrow"><span>${esc(f.name)}<small class="hint" style="display:block;margin:0">${folderStat(f)}</small></span><input type="checkbox" class="sw" data-fol="${i}" ${f.enabled!==false?'checked':''} aria-label="Show ${esc(f.name)}"><button class="btn danger" data-act="rm-fol" data-i="${i}">Remove</button></div>`).join('')||'<p class="hint">No folders yet.</p>'}
     <div class="addrow"><input class="inp" id="folAdd" placeholder="https://drive.google.com/drive/folders/…"><button class="btn" data-act="add-fol">Add</button></div>
-    <div class="addrow"><button class="btn" data-act="refresh-photos">Check for new photos now</button></div>
+    <div class="addrow" style="flex-wrap:wrap"><button class="btn primary" data-act="gal-add">+ Add photos &amp; videos</button><button class="btn" data-act="gal-open">Manage photos &amp; videos</button><button class="btn" data-act="refresh-photos">Check for new photos now</button></div>
+    <p class="hint">Adding and removing needs the folder shared with the household account as an <b>Editor</b>. Removed files go to the Google Drive bin for 30 days.</p>
     <label class="row"><span>Live weather scene<small>An animated picture of what the weather is doing right now, between photos</small></span><select data-set="weatherEvery">${[[2,'After every photo'],[3,'After every 2 photos'],[4,'After every 3 photos'],[6,'After every 5 photos'],[11,'After every 10 photos'],[16,'After every 15 photos'],[21,'After every 20 photos'],[0,'Off']].map(o=>opt(o[0],o[1],st.weatherEvery==null?3:st.weatherEvery)).join('')}</select></label>
     <label class="row"><span>Weather scene shows for</span><select data-set="weatherSeconds">${[[0,'Same as photos'],[8,'8 seconds'],[15,'15 seconds'],[20,'20 seconds'],[30,'30 seconds'],[45,'45 seconds'],[60,'1 minute'],[120,'2 minutes'],[300,'5 minutes']].map(o=>opt(o[0],o[1],st.weatherSeconds||0)).join('')}</select></label>
     <label class="row"><span>Each photo shows for</span><select data-set="photoSeconds">${[8,15,20,30,60,120].map(n=>opt(n,n<60?n+' seconds':n/60+' min',st.photoSeconds||20)).join('')}</select></label>
@@ -1344,6 +1388,8 @@ $('#setBody').addEventListener('click',async e=>{
     try{const r=await api('saveSettings',{pin:S.pin,settings:S.settings,people:S.people,newPin:np});S.pin=np;S.settings=r.settings;S.people=r.people;toast('PIN changed');renderSettings();$('#pinMsg').textContent='Saved. Use this PIN to unlock settings and connect phones.'}
     catch(err){msg.textContent='Couldn\'t save: '+err.message;b.disabled=false}
   }
+  else if(a==='gal-open'){openGallery()}
+  else if(a==='gal-add'){if(!galFolder()){toast('Add a photo folder first');return}$('#galFile').click()}
   else if(a==='refresh-photos'){b.disabled=true;try{setPhotos(await api('refreshPhotos'));toast('Photos updated');renderSettings()}catch(err){toast(err.message);b.disabled=false}}
   else if(a==='lock'){S.unlocked=false;S.pin='';renderSettings()}
   else if(a==='add-person'){D.people.push({id:'p'+rid(),name:'',email:'',color:COLOURS[D.people.length%COLOURS.length]});markDirty();renderSettings();const ins=$$('[data-pf=name]');if(ins.length)ins[ins.length-1].focus()}
@@ -1385,6 +1431,48 @@ $('#pinForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('
 /* PIN boxes: digits only, with Show/Hide (plain boxes so phones don't autofill saved passwords) */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-showpin]');if(!b)return;e.preventDefault();const i=document.getElementById(b.dataset.showpin);if(!i)return;const on=i.classList.toggle('shown');b.textContent=on?'Hide':'Show'});
 document.addEventListener('input',e=>{const t=e.target;if(t.classList&&t.classList.contains('pinbox')){const v=t.value.replace(/\D/g,'');if(v!==t.value)t.value=v}});
+/* ---------- manage photos & videos ---------- */
+const G={items:[],sel:new Set(),thumbs:new Map(),queue:[],running:0,arm:0};
+function galFolder(){const fs=(S.settings.photoFolders||[]).filter(f=>f.enabled!==false);return fs.length?fs[0].id:''}
+async function openGallery(){
+  $('#galOv').classList.add('open');G.sel.clear();G.arm=0;$('#galGrid').innerHTML='<p class="hint">Loading…</p>';galButtons();
+  try{G.items=await api('mediaList')||[]}catch(e){$('#galGrid').innerHTML='<p class="hint">'+esc(e.message)+'</p>';return}
+  renderGallery();
+}
+function galButtons(){const n=G.sel.size;$('#galDel').disabled=!n;$('#galDel').textContent=G.arm?'Tap again to remove '+n:(n?'Remove '+n:'Remove');$('#galCount').textContent=G.items.length?'· '+G.items.length:''}
+function renderGallery(){
+  $('#galGrid').innerHTML=G.items.map(m=>`<button type="button" class="gtile ${G.sel.has(m.id)?'sel':''}" data-gid="${esc(m.id)}" aria-label="${esc(m.name)}"><img alt="" data-tid="${esc(m.id)}">${m.video?'<span class="gvid">VIDEO</span>':''}${m.big?'<span class="gbig">TOO BIG</span>':''}<span class="gchk">${IC.check}</span></button>`).join('')||'<p class="hint">No photos or videos yet – tap Add.</p>';
+  galButtons();G.queue=G.items.map(m=>m.id);pumpThumbs();
+}
+function setThumb(id,u){const im=document.querySelector('#galGrid img[data-tid="'+CSS.escape(id)+'"]');if(im)im.src=u}
+function pumpThumbs(){
+  while(G.running<4&&G.queue.length){const id=G.queue.shift();if(G.thumbs.has(id)){setThumb(id,G.thumbs.get(id));continue}
+    G.running++;api('thumb',{id}).then(r=>{const u='data:'+r.mime+';base64,'+r.data;G.thumbs.set(id,u);setThumb(id,u)}).catch(()=>{}).finally(()=>{G.running--;if($('#galOv').classList.contains('open'))pumpThumbs()})}
+}
+$('#galGrid').addEventListener('click',e=>{const b=e.target.closest('[data-gid]');if(!b)return;const id=b.dataset.gid;if(G.sel.has(id))G.sel.delete(id);else G.sel.add(id);b.classList.toggle('sel');G.arm=0;galButtons()});
+$('#galClose').onclick=()=>{$('#galOv').classList.remove('open');G.queue=[]};
+$('#galAdd').onclick=()=>{if(!galFolder()){toast('Add a photo folder in Settings first');return}$('#galFile').click()};
+$('#galDel').onclick=async()=>{
+  if(!G.sel.size)return;
+  if(!S.unlocked){const p=await askPin();if(p==null)return;S.unlocked=true;S.pin=p}
+  if(!G.arm){G.arm=1;galButtons();setTimeout(()=>{if(G.arm){G.arm=0;galButtons()}},5000);return}
+  G.arm=0;const ids=Array.from(G.sel);$('#galStatus').textContent='Removing '+ids.length+'…';
+  try{const r=await api('removeMedia',{pin:S.pin,ids});$('#galStatus').textContent='Removed '+r.removed+'. They stay in the Google Drive bin for 30 days.'+(r.problems&&r.problems.length?' Couldn\'t remove: '+r.problems.join(', '):'');}
+  catch(err){$('#galStatus').textContent=err.message}
+  G.sel.clear();try{G.items=await api('mediaList')||[]}catch(e){}renderGallery();loadPhotos();
+};
+function fileB64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(f)})}
+$('#galFile').addEventListener('change',async e=>{
+  const files=Array.from(e.target.files||[]);e.target.value='';if(!files.length)return;const folder=galFolder();
+  const st=$('#galStatus');if(!$('#galOv').classList.contains('open'))openGallery();
+  let ok=0,i=0;const skipped=[];
+  for(const f of files){i++;st.textContent='Uploading '+i+' of '+files.length+'… keep this screen open';
+    if(f.size>30*1024*1024){skipped.push(f.name+' (over 30 MB)');continue}
+    try{const data=await fileB64(f);await api('uploadMedia',{folderId:folder,name:f.name||('Home Hub '+Date.now()),mime:f.type||(/\.(mov|mp4|m4v)$/i.test(f.name)?'video/mp4':'image/jpeg'),data});ok++}
+    catch(err){skipped.push(f.name+' ('+err.message+')')}}
+  st.textContent='Added '+ok+' of '+files.length+'.'+(skipped.length?' Skipped: '+skipped.join('; '):'');
+  try{G.items=await api('mediaList')||[]}catch(err){}renderGallery();loadPhotos();
+});
 /* ---------- connecting ---------- */
 const CFG=(window.HOME_HUB&&typeof window.HOME_HUB.api==='string'&&/^https:\/\/script\.google\.com\//.test(window.HOME_HUB.api.trim()))?window.HOME_HUB.api.trim():'';
 function parseLink(t){const m=String(t||'').match(/#connect=([^\s]+)/);if(!m)return null;try{const c=JSON.parse(atob(decodeURIComponent(m[1])));return c.api&&c.key?c:null}catch(e){return null}}
@@ -1466,6 +1554,10 @@ async function demoApi(action,data){
     case 'deleteItems':d.items=d.items.filter(i=>data.ids.indexOf(i.id)<0);save();return true;
     case 'setDone':d.items.forEach(i=>{if(data.ids.indexOf(i.id)>=0)i.done=!!data.done});save();return true;
     case 'refreshPhotos':return demoApi('photos',{});
+    case 'mediaList':return ['s0','s1','s2','s3','s4','s5'].map((id,i)=>({id,name:'Sample '+(i+1)+'.jpg',video:false,t:Date.now()-i*864e5}));
+    case 'thumb':return {mime:'image/svg+xml',data:btoa(demoPhoto(data.id))};
+    case 'uploadMedia':return {id:'s'+rid()};
+    case 'removeMedia':pin();return {removed:(data.ids||[]).length,problems:[]};
     case 'events':return demoEvents(d,data.start,data.end);
     case 'addEvent':{if(!String(data.event.title||'').trim())throw new Error('The event needs a title');ro(data.event.calId);const ev=demoStoreEvent(data.event);d.events.push(ev);save();return ev}
     case 'updateEvent':{const ev=d.events.find(x=>x.id===data.id);if(!ev)throw new Error('That event has already been removed');if(ev.recurring)throw new Error('This is a repeating event – please change it in Google Calendar');ro(ev.calId);ro(data.event.calId);demoStoreEvent(data.event,ev);save();return ev}
