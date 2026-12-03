@@ -451,9 +451,11 @@ input[type=date].inp,input[type=time].inp{padding-left:10px;padding-right:8px}
 .galhead h2{margin:0;font-size:22px;flex:1;min-width:0;order:1}
 .galbtns{display:flex;gap:8px;order:1}
 @media (max-width:520px){.galbtns{order:3;width:100%}.galbtns .btn{flex:1}}
-.galgrid{flex:1;overflow-y:auto;padding:0 16px max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;align-content:start}
-.gtile{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--panel2);cursor:pointer}
-.gtile img{width:100%;height:100%;object-fit:cover;display:block}
+.galscroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px max(16px,env(safe-area-inset-bottom))}
+.galgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));grid-auto-rows:auto;gap:8px;align-items:start}
+.gtile{position:relative;display:block;width:100%;height:0;padding:0 0 100% 0;border:0;border-radius:12px;overflow:hidden;background:var(--panel2);cursor:pointer}
+.gtile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.gtile img:not([src]){visibility:hidden}
 .gtile .gvid{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px}
 .gtile .gbig{position:absolute;right:6px;top:6px;background:#cf3527;color:#fff;font-size:10px;font-weight:800;border-radius:6px;padding:2px 5px}
 .gtile .gchk{position:absolute;right:6px;bottom:6px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.25);display:grid;place-items:center}
@@ -466,7 +468,7 @@ input[type=date].inp,input[type=time].inp{padding-left:10px;padding-right:8px}
   <div class="galhead"><h2>Photos &amp; videos <span class="sub" id="galCount"></span></h2>
     <button class="iconbtn" id="galClose" aria-label="Close" style="order:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="galbtns"><button class="btn primary" id="galAdd">+ Add</button><button class="btn danger" id="galDel" disabled>Remove</button></div></div>
   <div class="galstat" id="galStatus">Tap photos to select them for removal. Newest first.</div>
-  <div class="galgrid" id="galGrid"></div>
+  <div class="galscroll"><div class="galgrid" id="galGrid"></div></div>
   <input type="file" id="galFile" accept="image/*,video/*" multiple class="hidden">
 </div>
 <div class="overlay" id="pinOv">
@@ -586,7 +588,7 @@ function inFS(){return !!(document.fullscreenElement||document.webkitFullscreenE
 function goFS(){if(!dev.fullscreen||inFS()||!canFS())return;const d=document.documentElement;try{const r=(d.requestFullscreen||d.webkitRequestFullscreen).call(d);if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 document.addEventListener('click',goFS,true);document.addEventListener('touchend',goFS,true);
 /* ---------- iOS Home Screen viewport gap ---------- */
-const APP_VERSION=27;
+const APP_VERSION=28;
 window.__gap=0;
 /* ---------- theme ---------- */
 function applyTheme(){const r=document.documentElement;if(dev.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',dev.theme)}
