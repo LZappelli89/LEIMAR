@@ -1092,6 +1092,14 @@ async function loadCalendars(){try{S.calendars=await api('calendars')}catch(e){i
 function draft(){if(!S.draft)S.draft={settings:JSON.parse(JSON.stringify(S.settings||{})),people:JSON.parse(JSON.stringify(S.people||[]))};return S.draft}
 function markDirty(){S.dirty=true;$('#saveBar').classList.remove('hidden')}
 function opt(v,l,cur){return `<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`}
+const NEED_BACKEND=14;
+async function checkBackend(){
+  try{const r=await api('ping');const v=r&&r.version||0;const el=$('#beVer'),n=$('#beVerNote');if(!el)return;
+    el.textContent=v?'v'+v:'old';
+    if(v>=NEED_BACKEND){n.textContent='Up to date';n.style.color='#1f9d74'}
+    else{n.textContent='Out of date – in Apps Script paste the latest Code.gs, then Deploy › Manage deployments › pencil › Version: New version › Deploy';n.style.color='var(--red)'}
+  }catch(e){const n=$('#beVerNote');if(n)n.textContent='Couldn\'t check: '+e.message}
+}
 function folderStat(f){const st=S.photoStats&&S.photoStats[f.id];if(!st)return f.count!=null?esc(f.count)+' files':'';if(st.error)return 'Can\'t open this folder – check it\'s shared with the household account';
   const p=[st.photos+' photo'+(st.photos===1?'':'s')];if(st.videos)p.push(st.videos+' video'+(st.videos===1?'':'s'));if(st.tooBig)p.push(st.tooBig+' video'+(st.tooBig===1?'':'s')+' too large (over 30 MB) – skipped');return esc(p.join(' · '))}
 function renderSettings(){
@@ -1116,6 +1124,7 @@ function renderSettings(){
       <label class="fld"><span>Household key</span><input class="inp" id="cKey"></label><div class="hint" id="cErr"></div>
       <div class="sheetfoot"><button class="btn" data-act="reset-demo">Reset sample data</button><span class="sp"></span><button class="btn primary" data-act="connect">Connect</button></div>`
     :`<div class="row"><span>Status<small class="mono">${esc(dev.api)}</small></span><span class="status-ok">Connected</span></div>
+      <div class="row"><span>Back end version<small id="beVerNote">Checking…</small></span><b id="beVer">…</b></div>
       <h3>Add a phone</h3>${CFG?`<p class="hint">Scan this with the phone's camera to open Home Hub. On iPhone, add it to the Home Screen first (<b>Share › Add to Home Screen</b>), open it from there, and enter the household PIN once.</p>`:`<p class="hint">Scan this with a phone camera (or send the link privately). It opens the app already connected – then use <b>Share › Add to Home Screen</b>. Treat this link like a password.</p><p class="hint">Tip: put your web app URL in <b>config.js</b> on GitHub and phones only need the PIN – see the setup guide.</p>`}
       <div class="qr" id="qr"></div><div class="addrow"><button class="btn" data-act="copy-link">Copy link</button><span class="sp"></span><button class="btn danger" data-act="disconnect">Disconnect this device</button></div>`}
   </section>
@@ -1157,6 +1166,7 @@ function renderSettings(){
   </section>
   </div></div>`;
   if(!dev.demo&&!L){}
+  if(!dev.demo)checkBackend();
   if(!dev.demo)drawQR(CFG?location.origin+location.pathname:link);
 }
 async function drawQR(text){
