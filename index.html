@@ -28,8 +28,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
-html{background:var(--panel)}
-html.ssopen{background:#000}
+html,html.ssopen{background:#000}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .hidden{display:none!important}
@@ -556,8 +555,13 @@ function wxIcon(code,day){
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${b}</svg>`;
 }
 
+/* ---------- optional full screen (hides the iPad status bar) ---------- */
+function canFS(){const d=document.documentElement;return !!(d.requestFullscreen||d.webkitRequestFullscreen)}
+function inFS(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
+function goFS(){if(!dev.fullscreen||inFS()||!canFS())return;const d=document.documentElement;try{const r=(d.requestFullscreen||d.webkitRequestFullscreen).call(d);if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+document.addEventListener('click',goFS,true);document.addEventListener('touchend',goFS,true);
 /* ---------- iOS Home Screen viewport gap ---------- */
-const APP_VERSION=21;
+const APP_VERSION=23;
 window.__gap=0;
 /* ---------- theme ---------- */
 function applyTheme(){const r=document.documentElement;if(dev.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',dev.theme)}
@@ -1215,6 +1219,7 @@ function renderSettings(){
   <section class="sgroup"><h3>This device</h3>
     <label class="row"><span>Who uses this device?<small>Used to label what you add</small></span><select data-dev="me">${opt('','Shared (fridge)',dev.me)}${S.people.map(p=>opt(p.id,p.name,dev.me)).join('')}</select></label>
     <label class="row wideonly"><span>Fridge mode<small>Photo slideshow when nobody's touched it, and keeps the screen awake</small></span><input type="checkbox" class="sw" data-dev="fridge" ${dev.fridge?'checked':''}></label>
+    <label class="row wideonly"><span>Full screen<small>Hides the status bar on iPad. Switches on with the next tap; iOS may exit it if you swipe up or switch apps.</small></span><input type="checkbox" class="sw" data-dev="fullscreen" ${dev.fullscreen?'checked':''}></label>
     <label class="row wideonly"><span>Start slideshow after</span><select data-dev="idleMin">${[1,2,3,5,10,15,30].map(n=>opt(n,n+' min idle',dev.idleMin)).join('')}</select></label>
     <label class="row"><span>Theme</span><select data-dev="theme">${opt('auto','Match device',dev.theme)}${opt('light','Light',dev.theme)}${opt('dark','Dark',dev.theme)}</select></label>
     <div class="row"><span>App version<small>${(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'Home Screen app':'Browser'}</small></span><b>v${APP_VERSION}</b></div>
@@ -1283,7 +1288,7 @@ async function drawQR(text){
 }
 $('#setBody').addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset.dev){dev[t.dataset.dev]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.dev==='idleMin')dev.idleMin=+t.value;saveDev();applyTheme();keepAwake();return}
+  if(t.dataset.dev){dev[t.dataset.dev]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.dev==='fullscreen'){if(t.checked&&!canFS())toast('This device doesn\'t support full screen for web apps');else if(t.checked)setTimeout(goFS,0);else if(inFS()){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}}if(t.dataset.dev==='idleMin')dev.idleMin=+t.value;saveDev();applyTheme();keepAwake();return}
   if(t.dataset.calname!=null){const D=draft();D.settings.calNames=Object.assign({},D.settings.calNames||{});const v=t.value.trim();if(v)D.settings.calNames[t.dataset.calname]=v;else delete D.settings.calNames[t.dataset.calname];markDirty();return}
   if(t.dataset.cal){const D=draft();if(!Array.isArray(D.settings.calendars))D.settings.calendars=(S.calendars||[]).filter(c=>c.selected).map(c=>c.id);D.settings.calendars=D.settings.calendars.filter(x=>x!==t.dataset.cal);if(t.checked)D.settings.calendars.push(t.dataset.cal);markDirty();return}
   if(t.dataset.fol){draft().settings.photoFolders[+t.dataset.fol].enabled=t.checked;markDirty();return}
