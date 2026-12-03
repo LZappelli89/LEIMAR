@@ -442,6 +442,8 @@ textarea.inp{min-height:70px;resize:vertical}
 .ssov .d{font-size:clamp(16px,2vw,24px);font-weight:600;margin-top:10px}
 .ssov .w{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:clamp(28px,4vw,48px);font-weight:700}
 .ssov .w svg{width:clamp(48px,6vw,80px);height:clamp(48px,6vw,80px)}
+.ssov .w span{display:flex;flex-direction:column;line-height:1}
+.ssov .w .hum{font-size:clamp(14px,1.6vw,19px);font-weight:600;opacity:.9;margin-top:6px}
 .ssov .up{font-size:clamp(14px,1.6vw,19px);font-weight:600;opacity:.9;margin-top:6px}
 .toast{position:fixed;left:50%;bottom:max(84px,calc(env(safe-area-inset-bottom) + 84px));transform:translateX(-50%) translateY(20px);background:#1a1d24;color:#fff;padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:14px;align-items:center;opacity:0;pointer-events:none;transition:.25s;z-index:60;font-weight:600;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,.3)}
 .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
@@ -583,7 +585,7 @@ function renderWeather(){
   const c=W.current,dly=W.daily,day=c.is_day;
   $('#wxNowIc').innerHTML=wxIcon(c.weather_code,day);
   $('#wxNowT').textContent=Math.round(c.temperature_2m)+'°';
-  $('#wxNowD').textContent=wxDesc(c.weather_code,day)+' · '+Math.round(dly.temperature_2m_max[0])+'° / '+Math.round(dly.temperature_2m_min[0])+'°'+(S.wxSample?' · sample':'');
+  $('#wxNowD').textContent=wxDesc(c.weather_code,day)+' · '+Math.round(dly.temperature_2m_max[0])+'° / '+Math.round(dly.temperature_2m_min[0])+'° · '+c.relative_humidity_2m+'% humidity'+(S.wxSample?' · sample':'');
   $('#fstrip').innerHTML=dly.time.slice(1,6).map((t,j)=>{const i=j+1;return `<div class="fday">${shortDay(t,i)}${wxIcon(dly.weather_code[i],1)}<b>${Math.round(dly.temperature_2m_max[i])}°</b><span>${Math.round(dly.temperature_2m_min[i])}°</span>${dly.precipitation_probability_max[i]>=20?`<span class="rain">${dly.precipitation_probability_max[i]}%</span>`:''}</div>`}).join('');
   // detail
   const nowKey=ymd(new Date())+'T'+pad(new Date().getHours())+':00';let s=W.hourly.time.indexOf(nowKey);if(s<0)s=0;
@@ -846,10 +848,10 @@ function startSS(forceWx){
 function stopSS(){ssGen++;$('#ss').classList.remove('open');clearTimeout(ssTimer);ssS.stop();lastInput=Date.now();tileLoop()}
 $('#ss').addEventListener('click',stopSS);
 function renderSlideOverlay(){
-  const W=S.weather;$('#ssWx').innerHTML=W?wxIcon(W.current.weather_code,W.current.is_day)+'<span>'+Math.round(W.current.temperature_2m)+'°</span>':'';
+  const W=S.weather;$('#ssWx').innerHTML=W?wxIcon(W.current.weather_code,W.current.is_day)+'<span>'+Math.round(W.current.temperature_2m)+'°<small class="hum">'+W.current.relative_humidity_2m+'% humidity</small></span>':'';
   const now=new Date();const next=(S.events||[]).filter(e=>!e.allDay&&new Date(e.start)>now).sort((a,b)=>String(a.start).localeCompare(String(b.start)))[0];
   const due=visibleItems().filter(i=>{const d=dueInfo(i);return !i.done&&d&&(d.over||d.diff===0)}).length;const shop=visibleItems().filter(i=>i.type==='shopping'&&!i.done).length;
-  const parts=[];if(next){const d=new Date(next.start);parts.push('Next: '+next.title+' · '+(dayDiff(d)===0?'':dayDiff(d)===1?'tomorrow ':DAYS[d.getDay()].slice(0,3)+' ')+fmtTime(d))}
+  const parts=[];
   if(due)parts.push(due+' due today');if(shop)parts.push(shop+' on the shopping list');
   $('#ssUp').textContent=parts.join('  ·  ');
 }
