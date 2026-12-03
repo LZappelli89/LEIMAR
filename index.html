@@ -29,6 +29,9 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 html{background:var(--panel)}
+html.ssopen{background:#000}
+/* iOS Home Screen apps can get a viewport shorter than the screen; --gap stretches full-screen layers to the real bottom edge */
+#app,.ss,.overlay,.setv,.welcome,.savebar{bottom:calc(-1 * var(--gap,0px))!important}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .hidden{display:none!important}
@@ -553,6 +556,14 @@ function wxIcon(code,day){
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${b}</svg>`;
 }
 
+/* ---------- iOS Home Screen viewport gap ---------- */
+function fixGap(){
+  let g=0;
+  try{const standalone=window.navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+    if(standalone&&screen&&screen.height){const land=matchMedia('(orientation: landscape)').matches;const sh=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);g=Math.round(sh-window.innerHeight);if(g<0||g>140)g=0}}catch(e){}
+  document.documentElement.style.setProperty('--gap',g+'px');
+}
+fixGap();addEventListener('resize',()=>setTimeout(fixGap,50));addEventListener('orientationchange',()=>setTimeout(fixGap,300));
 /* ---------- theme ---------- */
 function applyTheme(){const r=document.documentElement;if(dev.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',dev.theme)}
 applyTheme();
@@ -877,12 +888,12 @@ function anyOpen(){return $$('.overlay.open,.setv.open,.welcome.open').length>0}
 let ssGen=0;
 function startSS(forceWx){
   if(!S.photos.length&&!S.weather){toast('Add a photo folder in Settings first');return}
-  $('#ss').classList.add('open');tick();renderSlideOverlay();tileS.stop();ssS.reset();
+  $('#ss').classList.add('open');document.documentElement.classList.add('ssopen');tick();renderSlideOverlay();tileS.stop();ssS.reset();
   const g=++ssGen;clearTimeout(ssTimer);
   const loop=async first=>{if(g!==ssGen)return;let ms=(+S.settings.photoSeconds||20)*1000;try{ms=(await ssS.next(first))||ms}catch(e){}if(g===ssGen)ssTimer=setTimeout(()=>loop(),ms)};
   loop(forceWx||undefined);
 }
-function stopSS(){ssGen++;$('#ss').classList.remove('open');clearTimeout(ssTimer);ssS.stop();lastInput=Date.now();tileLoop()}
+function stopSS(){ssGen++;document.documentElement.classList.remove('ssopen');$('#ss').classList.remove('open');clearTimeout(ssTimer);ssS.stop();lastInput=Date.now();tileLoop()}
 $('#ss').addEventListener('click',stopSS);
 function renderSlideOverlay(){
   const W=S.weather;$('#ssWx').innerHTML=W?wxIcon(W.current.weather_code,W.current.is_day)+'<span>'+Math.round(W.current.temperature_2m)+'°<small class="hum">'+W.current.relative_humidity_2m+'% humidity</small></span>':'';
