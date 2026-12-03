@@ -1092,7 +1092,7 @@ async function loadCalendars(){try{S.calendars=await api('calendars')}catch(e){i
 function draft(){if(!S.draft)S.draft={settings:JSON.parse(JSON.stringify(S.settings||{})),people:JSON.parse(JSON.stringify(S.people||[]))};return S.draft}
 function markDirty(){S.dirty=true;$('#saveBar').classList.remove('hidden')}
 function opt(v,l,cur){return `<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`}
-const NEED_BACKEND=14;
+const NEED_BACKEND=15;
 async function checkBackend(){
   try{const r=await api('ping');const v=r&&r.version||0;const el=$('#beVer'),n=$('#beVerNote');if(!el)return;
     el.textContent=v?'v'+v:'old';
@@ -1155,7 +1155,7 @@ function renderSettings(){
     ${(st.photoFolders||[]).map((f,i)=>`<div class="folrow"><span>${esc(f.name)}<small class="hint" style="display:block;margin:0">${folderStat(f)}</small></span><input type="checkbox" class="sw" data-fol="${i}" ${f.enabled!==false?'checked':''} aria-label="Show ${esc(f.name)}"><button class="btn danger" data-act="rm-fol" data-i="${i}">Remove</button></div>`).join('')||'<p class="hint">No folders yet.</p>'}
     <div class="addrow"><input class="inp" id="folAdd" placeholder="https://drive.google.com/drive/folders/…"><button class="btn" data-act="add-fol">Add</button></div>
     <div class="addrow"><button class="btn" data-act="refresh-photos">Check for new photos now</button></div>
-    <label class="row"><span>Live weather scene<small>An animated picture of what the weather is doing right now, between photos</small></span><select data-set="weatherEvery">${[[3,'After every 2 photos'],[2,'After every photo'],[4,'After every 3 photos'],[6,'After every 5 photos'],[0,'Off']].map(o=>opt(o[0],o[1],st.weatherEvery==null?3:st.weatherEvery)).join('')}</select></label>
+    <label class="row"><span>Live weather scene<small>An animated picture of what the weather is doing right now, between photos</small></span><select data-set="weatherEvery">${[[2,'After every photo'],[3,'After every 2 photos'],[4,'After every 3 photos'],[6,'After every 5 photos'],[11,'After every 10 photos'],[16,'After every 15 photos'],[21,'After every 20 photos'],[0,'Off']].map(o=>opt(o[0],o[1],st.weatherEvery==null?3:st.weatherEvery)).join('')}</select></label>
     <label class="row"><span>Each photo shows for</span><select data-set="photoSeconds">${[8,15,20,30,60,120].map(n=>opt(n,n<60?n+' seconds':n/60+' min',st.photoSeconds||20)).join('')}</select></label>
   </section>
   <section class="sgroup"><h3>Household PIN</h3>
