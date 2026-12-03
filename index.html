@@ -407,6 +407,7 @@ textarea.inp{min-height:70px;resize:vertical}
 @media (max-width:560px){.person{grid-template-columns:44px minmax(0,1fr) auto}.person .em{grid-column:2/4}}
 .calrow,.folrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .calrow i{width:14px;height:14px;border-radius:4px;flex:none}
+.calnm{width:100%;font-size:16px;padding:8px 10px;min-height:42px;font-weight:600}
 .calrow span,.folrow span{flex:1;font-weight:600;overflow-wrap:anywhere}
 .addrow{display:flex;gap:8px;margin-top:10px}
 .addrow .inp{flex:1;font-size:16px;min-height:44px;padding:9px 11px}
@@ -681,7 +682,7 @@ function renderAgenda(){
     if(!list.length&&i>1)continue;
     const name=i===0?'Today':i===1?'Tomorrow':DAYS[d.getDay()];
     h+=`<div class="dayh ${i===0?'today':''}" data-day="${key}">${name}<span>${i<2?DAYS[d.getDay()].slice(0,3)+' ':''}${d.getDate()} ${MON[d.getMonth()]}</span></div>`;
-    h+=list.length?list.map(e=>{const st=new Date(e.start),past=!e.allDay&&new Date(e.end||e.start)<now;return `<div class="ev ${past?'past':''}" data-day="${key}"><i style="background:${esc(e.color||'#888')}"></i><div class="t">${e.allDay?'All day':fmtTime(st)}</div><div><div class="n">${esc(e.title||'(No title)')}</div><div class="c">${esc(e.cal||'')}${e.location?' · '+esc(e.location):''}</div></div></div>`}).join(''):'<div class="empty">Nothing on.</div>';
+    h+=list.length?list.map(e=>{const st=new Date(e.start),past=!e.allDay&&new Date(e.end||e.start)<now;return `<div class="ev ${past?'past':''}" data-day="${key}"><i style="background:${esc(e.color||'#888')}"></i><div class="t">${e.allDay?'All day':fmtTime(st)}</div><div><div class="n">${esc(e.title||'(No title)')}</div><div class="c">${esc(calName(e.calId,e.cal||''))}${e.location?' · '+esc(e.location):''}</div></div></div>`}).join(''):'<div class="empty">Nothing on.</div>';
   }
   $('#agenda').innerHTML=h||'<div class="empty">No events in the next two weeks.</div>';
   $('#calSub').textContent='Next 2 weeks'+(dev.demo?' · sample':'');
@@ -895,8 +896,9 @@ function demoBanner(){if(dev.demo){const b=$('#banner');b.innerHTML='<span>Sampl
 let editing=null,editingEv=null,fType='shopping',fKind='Groceries',fPeople=[],delArm=0;
 function setSeg(el,v){$$(el+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
 const hhmm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+function calName(id,fallback,st){const m=((st||S.settings)||{}).calNames||{};return (id&&m[id])||fallback||''}
 function defaultCal(){const cs=S.calendars||[];const d=S.settings.defaultCalendar;if(d&&cs.some(c=>c.id===d))return d;const p=cs.find(c=>c.primary)||cs.find(c=>c.owned)||cs[0];return p?p.id:''}
-function calOptions(sel){const cs=(S.calendars||[]).filter(c=>c.selected||c.owned||c.id===sel);if(!cs.length)return '<option value="">Household calendar</option>';return cs.map(c=>opt(c.id,c.name,sel)).join('')}
+function calOptions(sel){const cs=(S.calendars||[]).filter(c=>c.selected||c.owned||c.id===sel);if(!cs.length)return '<option value="">Household calendar</option>';return cs.map(c=>opt(c.id,calName(c.id,c.name),sel)).join('')}
 function openAdd(it,o){
   o=o||{};editing=it||null;editingEv=o.ev||null;delArm=0;const ev=editingEv;
   fType=ev||o.type==='event'?'event':it?(it.type==='shopping'?'shopping':'todo'):(o.type||(S.tab==='todo'?'todo':'shopping'));
@@ -1040,7 +1042,7 @@ function dayHTML(d,list,compact){
   let h=compact?`<div class="dsec" style="font-size:15px;color:var(--ink)">${lab?lab+' · ':''}${DAYS[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}<button type="button" class="linkbtn" style="margin-left:auto" data-addday="${k}">+ Add</button></div>`:(lab?`<div class="sub" style="margin-top:6px">${lab}</div>`:'');
   if(ad.length)h+='<div class="adchips">'+ad.map(e=>`<button type="button" class="adchip" style="--c:${esc(e.color)}" data-evi="${list.indexOf(e)}">${esc(e.title)}</button>`).join('')+'</div>';
   h+=tm.map(e=>{const st=new Date(e.start),en=new Date(e.end);const who=S.people.filter(p=>p.email&&(e.guests||[]).indexOf(p.email.toLowerCase())>=0).map(p=>p.id);
-    return `<div class="ev tap ${en<now?'past':''}" data-evi="${list.indexOf(e)}" role="button" tabindex="0"><i style="background:${esc(e.color)}"></i><div class="t">${fmtTime(st)}${compact?'':'<div class="c">to '+fmtTime(en)+'</div>'}</div><div><div class="n">${esc(e.title)}</div><div class="c">${esc(e.cal)}${e.location?' · '+esc(e.location):''} ${who.length?avatars(who):''}</div></div></div>`}).join('');
+    return `<div class="ev tap ${en<now?'past':''}" data-evi="${list.indexOf(e)}" role="button" tabindex="0"><i style="background:${esc(e.color)}"></i><div class="t">${fmtTime(st)}${compact?'':'<div class="c">to '+fmtTime(en)+'</div>'}</div><div><div class="n">${esc(e.title)}</div><div class="c">${esc(calName(e.calId,e.cal))}${e.location?' · '+esc(e.location):''} ${who.length?avatars(who):''}</div></div></div>`}).join('');
   if(ds.length)h+=`<div class="dsec">${IC.bell}Due${compact?'':' this day'}</div>`+ds.map(itemRow).join('');
   if(!es.length&&!ds.length)h+=`<div class="empty">Nothing on.${compact?'':` <button type="button" class="linkbtn" data-addday="${k}">Add something</button>`}</div>`;
   return h;
@@ -1122,8 +1124,8 @@ function renderSettings(){
     <div class="addrow"><input class="inp" id="locQ" placeholder="Search suburb, e.g. Windsor"><button class="btn" data-act="loc-search">Search</button></div><div class="results" id="locRes"></div>
   </section>
   <section class="sgroup"><h3>Calendars</h3><p class="hint">Calendars the household Google account can see. Switch on the ones to show.</p>
-    ${cals==null?'<p class="hint">Loading…</p>':cals.length?cals.map(c=>`<label class="calrow"><i style="background:${esc(c.color)}"></i><span>${esc(c.name)}</span><input type="checkbox" class="sw" data-cal="${esc(c.id)}" ${selCal(c)?'checked':''}></label>`).join(''):'<p class="hint">No calendars found.</p>'}
-    ${cals&&cals.length?`<label class="row"><span>New events go to<small>Pick a calendar everyone shares, e.g. Family</small></span><select data-set="defaultCalendar">${cals.map(c=>opt(c.id,c.name,st.defaultCalendar||defaultCal())).join('')}</select></label>`:''}
+    ${cals==null?'<p class="hint">Loading…</p>':cals.length?cals.map(c=>`<div class="calrow"><i style="background:${esc(c.color)}"></i><span><input class="inp calnm" data-calname="${esc(c.id)}" value="${esc((st.calNames||{})[c.id]||'')}" placeholder="${esc(c.name)}" maxlength="60" aria-label="Display name for ${esc(c.name)}"><small class="hint" style="display:block;margin:2px 0 0">${(st.calNames||{})[c.id]?'Google name: '+esc(c.name):'Type a name to show instead'}</small></span><input type="checkbox" class="sw" data-cal="${esc(c.id)}" ${selCal(c)?'checked':''} aria-label="Show ${esc(c.name)}"></div>`).join(''):'<p class="hint">No calendars found.</p>'}
+    ${cals&&cals.length?`<label class="row"><span>New events go to<small>Pick a calendar everyone shares, e.g. Family</small></span><select data-set="defaultCalendar">${cals.map(c=>opt(c.id,calName(c.id,c.name,st),st.defaultCalendar||defaultCal())).join('')}</select></label>`:''}
     <p class="hint" style="margin-top:10px">To add someone's calendar: they share it with the household Google account first, then paste their calendar address (usually their Gmail) here.</p>
     <div class="addrow"><input class="inp" id="calAdd" type="email" placeholder="their.name@gmail.com"><button class="btn" data-act="add-cal">Add</button></div>
   </section>
@@ -1160,6 +1162,7 @@ async function drawQR(text){
 $('#setBody').addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.dev){dev[t.dataset.dev]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.dev==='idleMin')dev.idleMin=+t.value;saveDev();applyTheme();keepAwake();return}
+  if(t.dataset.calname!=null){const D=draft();D.settings.calNames=Object.assign({},D.settings.calNames||{});const v=t.value.trim();if(v)D.settings.calNames[t.dataset.calname]=v;else delete D.settings.calNames[t.dataset.calname];markDirty();return}
   if(t.dataset.cal){const D=draft();if(!Array.isArray(D.settings.calendars))D.settings.calendars=(S.calendars||[]).filter(c=>c.selected).map(c=>c.id);D.settings.calendars=D.settings.calendars.filter(x=>x!==t.dataset.cal);if(t.checked)D.settings.calendars.push(t.dataset.cal);markDirty();return}
   if(t.dataset.fol){draft().settings.photoFolders[+t.dataset.fol].enabled=t.checked;markDirty();return}
   if(t.dataset.set){const D=draft();D.settings[t.dataset.set]=t.dataset.list?t.value.split(',').map(s=>s.trim()).filter(Boolean):t.value;markDirty();return}
