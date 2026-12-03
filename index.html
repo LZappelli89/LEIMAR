@@ -408,6 +408,12 @@ textarea.inp{min-height:70px;resize:vertical}
 .calrow,.folrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .calrow i{width:14px;height:14px;border-radius:4px;flex:none}
 .calnm{width:100%;font-size:16px;padding:8px 10px;min-height:42px;font-weight:600}
+.calhead,.calrow2{display:grid;grid-template-columns:14px minmax(0,1fr) minmax(0,1.2fr) 52px;gap:10px;align-items:center}
+.calhead{font-size:12px;font-weight:700;color:var(--muted);padding:6px 0 2px}
+.calrow2{padding:8px 0;border-bottom:1px solid var(--line)}
+.calrow2 i{width:14px;height:14px;border-radius:4px}
+.gname{font-weight:600;overflow-wrap:anywhere;font-size:15px}
+@media (max-width:480px){.calhead{display:none}.calrow2{grid-template-columns:14px minmax(0,1fr) 52px}.calrow2 .calnm{grid-column:2/3;grid-row:2}.calrow2 .sw{grid-row:1/3;grid-column:3}}
 .calrow span,.folrow span{flex:1;font-weight:600;overflow-wrap:anywhere}
 .addrow{display:flex;gap:8px;margin-top:10px}
 .addrow .inp{flex:1;font-size:16px;min-height:44px;padding:9px 11px}
@@ -1124,7 +1130,7 @@ function renderSettings(){
     <div class="addrow"><input class="inp" id="locQ" placeholder="Search suburb, e.g. Windsor"><button class="btn" data-act="loc-search">Search</button></div><div class="results" id="locRes"></div>
   </section>
   <section class="sgroup"><h3>Calendars</h3><p class="hint">Calendars the household Google account can see. Switch on the ones to show.</p>
-    ${cals==null?'<p class="hint">Loading…</p>':cals.length?cals.map(c=>`<div class="calrow"><i style="background:${esc(c.color)}"></i><span><input class="inp calnm" data-calname="${esc(c.id)}" value="${esc((st.calNames||{})[c.id]||'')}" placeholder="${esc(c.name)}" maxlength="60" aria-label="Display name for ${esc(c.name)}"><small class="hint" style="display:block;margin:2px 0 0">${(st.calNames||{})[c.id]?'Google name: '+esc(c.name):'Type a name to show instead'}</small></span><input type="checkbox" class="sw" data-cal="${esc(c.id)}" ${selCal(c)?'checked':''} aria-label="Show ${esc(c.name)}"></div>`).join(''):'<p class="hint">No calendars found.</p>'}
+    ${cals==null?'<p class="hint">Loading…</p>':cals.length?`<div class="calhead"><span></span><span>Calendar</span><span>Show as</span><span>On</span></div>`+cals.map(c=>`<div class="calrow2"><i style="background:${esc(c.color)}"></i><span class="gname">${esc(c.name)}</span><input class="inp calnm" data-calname="${esc(c.id)}" value="${esc((st.calNames||{})[c.id]||'')}" placeholder="Same as calendar" maxlength="60" aria-label="Display name for ${esc(c.name)}"><input type="checkbox" class="sw" data-cal="${esc(c.id)}" ${selCal(c)?'checked':''} aria-label="Show ${esc(c.name)}"></div>`).join(''):'<p class="hint">No calendars found.</p>'}
     ${cals&&cals.length?`<label class="row"><span>New events go to<small>Pick a calendar everyone shares, e.g. Family</small></span><select data-set="defaultCalendar">${cals.map(c=>opt(c.id,calName(c.id,c.name,st),st.defaultCalendar||defaultCal())).join('')}</select></label>`:''}
     <p class="hint" style="margin-top:10px">To add someone's calendar: they share it with the household Google account first, then paste their calendar address (usually their Gmail) here.</p>
     <div class="addrow"><input class="inp" id="calAdd" type="email" placeholder="their.name@gmail.com"><button class="btn" data-act="add-cal">Add</button></div>
@@ -1167,7 +1173,8 @@ $('#setBody').addEventListener('change',e=>{
   if(t.dataset.fol){draft().settings.photoFolders[+t.dataset.fol].enabled=t.checked;markDirty();return}
   if(t.dataset.set){const D=draft();D.settings[t.dataset.set]=t.dataset.list?t.value.split(',').map(s=>s.trim()).filter(Boolean):t.value;markDirty();return}
 });
-$('#setBody').addEventListener('input',e=>{const t=e.target;if(t.dataset.pi!=null){draft().people[+t.dataset.pi][t.dataset.pf]=t.value;markDirty()}});
+$('#setBody').addEventListener('input',e=>{const t=e.target;if(t.dataset.pi!=null){draft().people[+t.dataset.pi][t.dataset.pf]=t.value;markDirty()}
+  if(t.dataset.calname!=null){const D=draft();D.settings.calNames=Object.assign({},D.settings.calNames||{});const v=t.value.trim();if(v)D.settings.calNames[t.dataset.calname]=v;else delete D.settings.calNames[t.dataset.calname];markDirty()}});
 $('#setBody').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,D=draft();
   if(a==='preview'){closeSettings();if(!$('#setV').classList.contains('open'))startSS()}
@@ -1209,7 +1216,7 @@ $('#saveBtn').onclick=async()=>{
   if(np&&!/^\d{4,8}$/.test(np)){toast('PIN must be 4–8 digits');return}
   const bad=D.people.find(p=>!p.name.trim()||(p.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email.trim())));if(bad){toast('Each person needs a name and a valid email');return}
   $('#saveBtn').disabled=true;
-  try{const r=await api('saveSettings',{pin:S.pin,settings:Object.assign({},D.settings,{appUrl:dev.demo?'':location.origin+location.pathname}),people:D.people,newPin:np||undefined});if(np)S.pin=np;S.settings=r.settings;S.people=r.people;S.draft=null;S.dirty=false;$('#saveBar').classList.add('hidden');toast('Saved');renderSettings();renderList();loadWeather();loadEvents();loadPhotos()}
+  try{const r=await api('saveSettings',{pin:S.pin,settings:Object.assign({},D.settings,{appUrl:dev.demo?'':location.origin+location.pathname}),people:D.people,newPin:np||undefined});if(np)S.pin=np;const sentNames=Object.keys(D.settings.calNames||{}).length,gotNames=Object.keys((r.settings&&r.settings.calNames)||{}).length;S.settings=r.settings;S.people=r.people;S.draft=null;S.dirty=false;$('#saveBar').classList.add('hidden');if(sentNames&&!gotNames)toast('Saved – but the back end didn\'t keep the calendar names. Update Code.gs in Apps Script and deploy a New version.');else toast('Saved');renderSettings();renderList();loadWeather();loadEvents();loadPhotos()}
   catch(err){toast(err.message)}
   $('#saveBtn').disabled=false;
 };
