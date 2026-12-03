@@ -795,7 +795,7 @@ function WxScene(cv){
 /* every Nth slide is the live weather; the rest are photos */
 function Slides(el,big){
   const f=Fader(el),cv=document.createElement('canvas'),lab=document.createElement('div');cv.className='wxscene';lab.className='wxlabel'+(big?' big':'');el.appendChild(cv);el.appendChild(lab);
-  const sc=WxScene(cv);let n=0,pi=-1,on=false,hideT;
+  const sc=WxScene(cv);let n=0,on=false,hideT;
   function showWx(w){if(!w)return false;clearTimeout(hideT);if(on)sc.update(w);else sc.start(w);cv.classList.add('on');lab.classList.add('on');on=true;
     lab.innerHTML=`<span>Now in ${esc(loc().name.split(',')[0])}</span><b>${esc(wxDesc(w.code,w.day))}</b>${big?'':`<em>${Math.round(w.temp)}°</em>`}`;return true}
   function hideWx(){if(!on)return;cv.classList.remove('on');lab.classList.remove('on');on=false;hideT=setTimeout(()=>sc.stop(),1600)}
@@ -806,18 +806,18 @@ function Slides(el,big){
       if(force){showWx(force);f.stopVideo();return slide}
       if(S.weather&&(every&&n%every===0||!ph.length)){if(Date.now()-(S.wxAt||0)>10*60000)await loadWeather();if(showWx(currentWx())){f.stopVideo();return slide}}
       if(!ph.length){hideWx();return slide}
-      pi=(pi+1)%ph.length;const id=ph[pi];
+      const id=nextMedia();
       if(isVid(id)){
         let d=-1;try{d=await f.showVideo(await videoSrc(id))}catch(e){}
         if(d<0)return 800;            // couldn't play this one (e.g. unsupported format) – move straight on
         hideWx();return Math.min(60000,Math.max(4000,d*1000+400));
       }
       try{await f.show(await photoSrc(id))}catch(e){}hideWx();
-      const nx=ph[(pi+1)%ph.length];if(!dev.demo&&ph.length>1&&!isVid(nx))photoSrc(nx).catch(()=>{});
+      const nx=peekMedia();if(!dev.demo&&nx&&!isVid(nx))photoSrc(nx).catch(()=>{});
       return slide;
     },
     refresh(){if(on&&!this.forced)sc.update(currentWx())},
-    stop(){hideWx();f.stopVideo()},reset(){n=0;pi=-1}
+    stop(){hideWx();f.stopVideo()},reset(){n=0}
   };
 }
 const tileS=Slides($('#tileFader'),false),ssS=Slides($('#ssFader'),true);
@@ -828,7 +828,25 @@ async function nextTile(){
   $('#phCap').textContent=dev.demo?'Sample pictures':'';
   return ms;
 }
-function setPhotos(r){S.photos=Array.isArray(r)?r:((r&&r.items)||[]);S.photoStats=(r&&r.folders)||null}
+function setPhotos(r){S.photos=Array.isArray(r)?r:((r&&r.items)||[]);S.photoStats=(r&&r.folders)||null;deck.left=[]}
+/* Shuffle-bag: every photo/video plays once, in random order, before any repeats.
+   Shared by the photo tile and the slideshow, and remembered if the screen restarts. */
+const deck={left:[],seen:new Set(store.get('fh.seen',[])),last:null};
+function shuffled(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=a[i];a[i]=a[j];a[j]=t}return a}
+function nextMedia(){
+  const all=S.photos;if(!all.length)return null;
+  const has=new Set(all);deck.left=deck.left.filter(id=>has.has(id));
+  if(!deck.left.length){
+    let pool=all.filter(id=>!deck.seen.has(id));
+    if(!pool.length){deck.seen.clear();pool=all.slice()}
+    deck.left=shuffled(pool);
+    if(deck.left.length>1&&deck.left[0]===deck.last)deck.left.push(deck.left.shift());
+  }
+  const id=deck.left.shift();deck.seen.add(id);deck.last=id;
+  store.set('fh.seen',Array.from(deck.seen).filter(x=>has.has(x)));
+  return id;
+}
+function peekMedia(){return deck.left[0]||null}
 async function loadPhotos(){if(isPhone())return;try{setPhotos(await api('photos'))}catch(e){S.photos=[]}}
 let tileT;
 async function tileLoop(){clearTimeout(tileT);let ms=(+S.settings.photoSeconds||20)*1000;try{if(!isPhone()&&!$('#ss').classList.contains('open'))ms=(await nextTile())||ms}catch(e){}tileT=setTimeout(tileLoop,ms)}
