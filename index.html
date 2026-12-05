@@ -588,7 +588,7 @@ function inFS(){return !!(document.fullscreenElement||document.webkitFullscreenE
 function goFS(){if(!dev.fullscreen||inFS()||!canFS())return;const d=document.documentElement;try{const r=(d.requestFullscreen||d.webkitRequestFullscreen).call(d);if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 document.addEventListener('click',goFS,true);document.addEventListener('touchend',goFS,true);
 /* ---------- iOS Home Screen viewport gap ---------- */
-const APP_VERSION=28;
+const APP_VERSION=31;
 window.__gap=0;
 /* ---------- theme ---------- */
 function applyTheme(){const r=document.documentElement;if(dev.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',dev.theme)}
@@ -596,10 +596,13 @@ applyTheme();
 
 /* ---------- network ---------- */
 async function fetchT(url,opts,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms||15000);try{return await fetch(url,Object.assign({},opts||{},{signal:c.signal}))}finally{clearTimeout(t)}}
+/* like fetchT but the time limit also covers downloading the reply, so a stalled download can't hang forever */
+async function fetchTextT(url,opts,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms||15000);try{const r=await fetch(url,Object.assign({},opts||{},{signal:c.signal}));return await r.text()}finally{clearTimeout(t)}}
+const withTimeout=(p,ms,v)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(v),ms))]);
 async function api(action,data){
   if(dev.demo)return demoApi(action,data||{});
-  const r=await fetchT(dev.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:dev.key,action,data:data||{}})},action==='photo'?45000:action==='uploadMedia'?180000:25000);
-  let j;try{j=await r.json()}catch(e){throw new Error('The back end did not reply properly – check the URL and that it is deployed for "Anyone".')}
+  const txt=await fetchTextT(dev.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:dev.key,action,data:data||{}})},action==='photo'||action==='videoChunk'?90000:action==='uploadMedia'?180000:25000);
+  let j;try{j=JSON.parse(txt)}catch(e){throw new Error('The back end did not reply properly – check the URL and that it is deployed for "Anyone".')}
   if(!j.ok)throw new Error(j.error||'Request failed');
   return j.data;
 }
@@ -620,10 +623,15 @@ function tick(){
 
 /* ---------- weather ---------- */
 function loc(){return (S.settings&&S.settings.location)||DEFAULT_LOC}
+/* The forecast model sometimes says "rain" or "storm" for right now when nothing is actually falling
+   (it's predicting showers somewhere nearby). If no rain has been measured, describe the sky from the
+   cloud cover instead, so "now" matches what you see out the window. */
+function fixCurrentWx(c){if(!c)return;const k=wxKind(c.weather_code);
+  if((k==='rain'||k==='drizzle'||k==='storm')&&!(+c.precipitation>=0.1)){c.model_code=c.weather_code;const cc=c.cloud_cover==null?50:+c.cloud_cover;c.weather_code=cc<20?0:cc<45?1:cc<75?2:3}}
 async function loadWeather(){
   const L=loc();
   const url='https://api.open-meteo.com/v1/forecast?latitude='+L.lat+'&longitude='+L.lon+'&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,precipitation,cloud_cover&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7';
-  try{const r=await fetchT(url,{},10000);if(!r.ok)throw 0;S.weather=await r.json();S.wxSample=false;S.wxAt=Date.now()}
+  try{const r=await fetchT(url,{},10000);if(!r.ok)throw 0;S.weather=await r.json();fixCurrentWx(S.weather.current);S.wxSample=false;S.wxAt=Date.now()}
   catch(e){if(dev.demo&&(!S.weather||S.wxSample)){S.weather=sampleWeather();S.wxSample=true;S.wxAt=Date.now()}}
   renderWeather();
 }
@@ -744,30 +752,80 @@ function renderAgenda(){
 }
 
 /* ---------- photos ---------- */
+/* videos: ids from the back end start with "v:"; played muted, decoded into a local blob */
+const isVid=id=>String(id).slice(0,2)==='v:';
+function b64Bytes(b){const bin=atob(b),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return arr}
+
+/* ---------- saved copies of photos & videos on this device ----------
+   Every photo/video is kept in the browser's storage (on the iPad, or the Pi's SD card),
+   so the slideshow plays instantly and keeps going without internet. New items are
+   downloaded in the background; items removed from the Drive folder are deleted. */
+const MS={name:'hh-media-v1',have:new Set(),busy:false,done:0,todo:0,full:false,gen:0,ready:null};
+const msOn=()=>!dev.demo&&!isPhone()&&dev.offline!==false&&('caches' in window);
+const msKey=id=>new URL('__hhmedia/'+encodeURIComponent(id),location.href).href;
+const msOpen=()=>caches.open(MS.name);
+MS.ready=(async()=>{if(!('caches' in window))return;try{const ks=await (await msOpen()).keys();ks.forEach(r=>{const m=r.url.split('__hhmedia/')[1];if(m)MS.have.add(decodeURIComponent(m))})}catch(e){}})();
+async function msGet(id){await MS.ready;if(!MS.have.has(id))return null;try{const r=await (await msOpen()).match(msKey(id));if(!r){MS.have.delete(id);return null}return await r.blob()}catch(e){return null}}
+async function msPut(id,blob){if(!msOn()||MS.full)return;try{await (await msOpen()).put(msKey(id),new Response(blob,{headers:{'Content-Type':blob.type||'application/octet-stream'}}));MS.have.add(id)}catch(e){if(e&&(e.name==='QuotaExceededError'||/quota|space/i.test(e.message||'')))MS.full=true}}
+async function msDel(id){try{await (await msOpen()).delete(msKey(id))}catch(e){}MS.have.delete(id)}
+const fmtBytes=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.max(1,Math.round(n/1e6))+' MB';
+async function dlPhoto(id){const p=await api('photo',{id});return new Blob([b64Bytes(p.data)],{type:p.mime||'image/jpeg'})}
+async function dlVideo(id){
+  const raw=id.slice(2);let info=null;try{info=await api('videoInfo',{id:raw})}catch(e){}
+  if(!info||info.size<=25*1024*1024){const p=await api('photo',{id:raw});return new Blob([b64Bytes(p.data)],{type:p.mime||'video/mp4'})}
+  const CH=8*1024*1024,parts=[];for(let off=0;off<info.size;off+=CH){const r=await api('videoChunk',{id:raw,start:off,end:Math.min(info.size,off+CH)-1});parts.push(b64Bytes(r.data))}
+  return new Blob(parts,{type:info.mime||'video/mp4'});
+}
+const dlLoading=new Map();   // one download per item, shared by the slideshow and the background sync
+function dlMedia(id){if(dlLoading.has(id))return dlLoading.get(id);
+  const p=(isVid(id)?dlVideo(id):dlPhoto(id)).then(async b=>{await msPut(id,b);return b});
+  dlLoading.set(id,p);p.catch(()=>{}).finally(()=>dlLoading.delete(id));return p}
+async function mediaBlob(id){return (await msGet(id))||(await dlMedia(id))}
+const vidReady=id=>vidCache.has(id)||MS.have.has(id);
+
+async function syncMedia(){
+  if(!msOn()||MS.busy||!S.photos.length)return;await MS.ready;
+  MS.busy=true;const g=++MS.gen;
+  try{
+    const want=new Set(S.photos);
+    for(const id of Array.from(MS.have))if(!want.has(id))await msDel(id);   // removed from Drive
+    const todo=S.photos.filter(id=>!MS.have.has(id)&&!S.badMedia.has(id)).sort((a,b)=>isVid(a)-isVid(b)); // photos first, then videos
+    MS.todo=todo.length;MS.done=0;msStatus();
+    for(const id of todo){
+      if(g!==MS.gen||!msOn()||MS.full)break;
+      if(!MS.have.has(id)){try{await dlMedia(id)}catch(e){}await sleep(isVid(id)?3000:700)}
+      MS.done++;msStatus();
+    }
+  }finally{if(g===MS.gen)MS.busy=false;msStatus()}
+}
+async function msStatus(){const el=$('#msStat');if(!el)return;
+  if(!('caches' in window)){el.textContent='Not supported in this browser';return}
+  if(!msOn()){el.textContent='Off – photos and videos stream from Google Drive each time';return}
+  const tot=S.photos.length,have=S.photos.filter(id=>MS.have.has(id)).length;
+  let t=tot?have+' of '+tot+' saved on this device':'Nothing saved yet';
+  try{const e=navigator.storage&&await navigator.storage.estimate();if(e&&e.usage)t+=' · '+fmtBytes(e.usage)+' used'}catch(e){}
+  if(MS.busy&&MS.todo)t+=' · downloading '+Math.min(MS.done+1,MS.todo)+' of '+MS.todo+'…';
+  if(MS.full)t+=' · storage full – the rest will stream';
+  if($('#msStat'))$('#msStat').textContent=t}
+function msPersist(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
+
 const photoCache=new Map();
 async function photoSrc(id){
   if(dev.demo)return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(demoPhoto(id));
   if(photoCache.has(id))return photoCache.get(id);
-  const p=await api('photo',{id});const u='data:'+p.mime+';base64,'+p.data;photoCache.set(id,u);
-  if(photoCache.size>30)photoCache.delete(photoCache.keys().next().value);return u;
+  const u=URL.createObjectURL(await mediaBlob(id));photoCache.set(id,u);
+  if(photoCache.size>30){const k=photoCache.keys().next().value,o=photoCache.get(k);photoCache.delete(k);setTimeout(()=>URL.revokeObjectURL(o),60000)}
+  return u;
 }
-/* videos: ids from the back end start with "v:"; played muted, decoded into a local blob */
-const isVid=id=>String(id).slice(0,2)==='v:';
 const vidCache=new Map();
 const vidLoading=new Map();
-function b64Bytes(b){const bin=atob(b),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return arr}
 function videoSrc(id){
   if(vidCache.has(id))return Promise.resolve(vidCache.get(id));
   if(vidLoading.has(id))return vidLoading.get(id);
   const pr=(async()=>{
     let url;
     if(dev.demo&&window.__demoVideo)url=window.__demoVideo;
-    else{
-      const raw=id.slice(2);let info=null;try{info=await api('videoInfo',{id:raw})}catch(e){}
-      if(!info||info.size<=25*1024*1024){const p=await api('photo',{id:raw});url=URL.createObjectURL(new Blob([b64Bytes(p.data)],{type:p.mime||'video/mp4'}))}
-      else{const CH=8*1024*1024,parts=[];for(let off=0;off<info.size;off+=CH){const r=await api('videoChunk',{id:raw,start:off,end:Math.min(info.size,off+CH)-1});parts.push(b64Bytes(r.data))}
-        url=URL.createObjectURL(new Blob(parts,{type:info.mime||'video/mp4'}))}
-    }
+    else url=URL.createObjectURL(await mediaBlob(id));
     vidCache.set(id,url);
     if(vidCache.size>2){const k=vidCache.keys().next().value;const u=vidCache.get(k);vidCache.delete(k);if(u.indexOf('blob:')===0)setTimeout(()=>URL.revokeObjectURL(u),5000)}
     return url;
@@ -782,7 +840,7 @@ function Fader(el){
   const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute('muted','');v.setAttribute('playsinline','');v.preload='auto';el.appendChild(v);let vT;
   function hideVid(){if(!v.classList.contains('on'))return;v.classList.remove('on');clearTimeout(vT);vT=setTimeout(()=>{v.pause();v.removeAttribute('src');v.load()},1500)}
   return {
-    show(src){return new Promise(res=>{const back=front===a?b:a;back.im.onload=()=>{back.bg.src=src;back.d.classList.add('on');front.d.classList.remove('on');front=back;hideVid();res(true)};back.im.onerror=()=>res(false);back.im.src=src})},
+    show(src){return new Promise(res=>{const back=front===a?b:a;setTimeout(()=>res(false),20000);back.im.onload=()=>{back.bg.src=src;back.d.classList.add('on');front.d.classList.remove('on');front=back;hideVid();res(true)};back.im.onerror=()=>res(false);back.im.src=src})},
     showVideo(src){return new Promise(res=>{clearTimeout(vT);let done=false;const fin=d=>{if(done)return;done=true;res(d)};
       v.oncanplay=()=>{v.oncanplay=null;v.muted=true;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});v.classList.add('on');fin(isFinite(v.duration)?v.duration:10)};
       v.onerror=()=>fin(-1);v.src=src;v.load();setTimeout(()=>fin(-1),20000)})},
@@ -996,13 +1054,17 @@ function Slides(el,big){
       if(S.weather&&(every&&n%every===0||!ph.length)){if(Date.now()-(S.wxAt||0)>10*60000)await loadWeather();if(showWx(currentWx())){f.stopVideo();return wxMs}}
       if(!ph.length){hideWx();return slide}
       let id=nextMedia();
-      for(let tries=0;id&&isVid(id)&&!vidCache.has(id)&&!dev.demo&&tries<4;tries++){videoSrc(id).catch(()=>{});deck.left.splice(Math.min(deck.left.length,2),0,id);deck.seen.delete(id);id=nextMedia()}
+      for(let tries=0;id&&isVid(id)&&!vidReady(id)&&!dev.demo&&tries<8;tries++){videoSrc(id).catch(()=>{});deck.left.splice(Math.min(deck.left.length,3),0,id);deck.seen.delete(id);id=nextMedia()}
+      if(!id)return slide;
+      if(isVid(id)&&!vidReady(id)&&!dev.demo){   // only videos left and none downloaded yet – show the weather while they load
+        videoSrc(id).catch(()=>{});deck.left.unshift(id);deck.seen.delete(id);
+        if(S.weather&&showWx(currentWx())){f.stopVideo();return Math.min(wxMs,15000)}return 5000}
       if(isVid(id)){
-        let d=-1;try{d=await f.showVideo(await videoSrc(id))}catch(e){}
+        let d=-1;try{d=await f.showVideo(await withTimeout(videoSrc(id),20000,null))}catch(e){}
         if(d<0){S.badMedia.add(id);return 800}            // couldn't play this one (e.g. unsupported format) – move straight on
         hideWx();prefetchMedia(peekMedia());return Math.min(60000,Math.max(4000,d*1000+400));
       }
-      let shown=false;try{shown=await f.show(await photoSrc(id))}catch(e){}
+      let shown=false;try{const src=await withTimeout(photoSrc(id),60000,null);shown=src?await f.show(src):false}catch(e){}
       if(!shown){S.badMedia.add(id);return 600}   // couldn't load this one – skip it rather than repeat the last photo
       hideWx();
       prefetchMedia(peekMedia());
@@ -1020,7 +1082,8 @@ async function nextTile(){
   $('#phCap').textContent=dev.demo?'Sample pictures':'';
   return ms;
 }
-function setPhotos(r){S.badMedia.clear();S.photos=Array.isArray(r)?r:((r&&r.items)||[]);S.photoStats=(r&&r.folders)||null;S.photoChecked=(r&&r.checked)||null;deck.left=[]}
+function setPhotos(r){S.badMedia.clear();S.photos=Array.isArray(r)?r:((r&&r.items)||[]);S.photoStats=(r&&r.folders)||null;S.photoChecked=(r&&r.checked)||null;deck.left=[];
+  if(!dev.demo){store.set('fh.photos',S.photos);clearTimeout(MS.t);MS.t=setTimeout(syncMedia,5000)}}
 /* Shuffle-bag: every photo/video plays once, in random order, before any repeats.
    Shared by the photo tile and the slideshow, and remembered if the screen restarts. */
 const deck={left:[],seen:new Set(store.get('fh.seen',[])),last:null};
@@ -1039,9 +1102,11 @@ function nextMedia(){
   return id;
 }
 function peekMedia(){return deck.left[0]||null}
-async function loadPhotos(){if(isPhone())return;try{setPhotos(await api('photos'))}catch(e){S.photos=[]}}
+async function loadPhotos(){if(isPhone())return;try{setPhotos(await api('photos'))}catch(e){
+  if(!S.photos.length&&!dev.demo){await MS.ready;S.photos=store.get('fh.photos',[]).filter(id=>MS.have.has(id))}}}  // offline: play what's saved
 let tileT;
-async function tileLoop(){clearTimeout(tileT);let ms=(+S.settings.photoSeconds||20)*1000;try{if(!isPhone()&&!$('#ss').classList.contains('open'))ms=(await nextTile())||ms}catch(e){}tileT=setTimeout(tileLoop,ms)}
+let tileGen=0;
+async function tileLoop(){clearTimeout(tileT);const g=++tileGen;let ms=(+S.settings.photoSeconds||20)*1000;try{if(!isPhone()&&!$('#ss').classList.contains('open'))ms=(await withTimeout(nextTile(),75000,2000))||ms}catch(e){}S.tileBeat=Date.now();if(g===tileGen)tileT=setTimeout(tileLoop,ms)}
 
 /* ---------- slideshow ---------- */
 let lastInput=Date.now(),ssTimer;
@@ -1052,9 +1117,13 @@ function startSS(forceWx){
   if(!S.photos.length&&!S.weather){toast('Add a photo folder in Settings first');return}
   $('#ss').classList.add('open');document.documentElement.classList.add('ssopen');tick();renderSlideOverlay();tileS.stop();ssS.reset();
   const g=++ssGen;clearTimeout(ssTimer);
-  const loop=async first=>{if(g!==ssGen)return;let ms=(+S.settings.photoSeconds||20)*1000;try{ms=(await ssS.next(first))||ms}catch(e){}if(g===ssGen)ssTimer=setTimeout(()=>loop(),ms)};
+  const loop=async first=>{if(g!==ssGen)return;let ms=(+S.settings.photoSeconds||20)*1000;try{ms=(await withTimeout(ssS.next(first),75000,2000))||ms}catch(e){}S.ssBeat=Date.now();if(g===ssGen)ssTimer=setTimeout(()=>loop(),ms)};
   loop(forceWx||undefined);
 }
+/* backstop: if the slideshow hasn't moved for 3 minutes, kick it back into life */
+setInterval(()=>{const now=Date.now();
+  if($('#ss').classList.contains('open')){if(now-(S.ssBeat||now)>180000){S.ssBeat=now;startSS()}}
+  else if(!isPhone()&&now-(S.tileBeat||now)>180000){S.tileBeat=now;tileLoop()}},60000);
 function stopSS(){ssGen++;document.documentElement.classList.remove('ssopen');$('#ss').classList.remove('open');clearTimeout(ssTimer);ssS.stop();lastInput=Date.now();tileLoop()}
 $('#ss').addEventListener('click',stopSS);
 function renderSlideOverlay(){
@@ -1291,6 +1360,7 @@ function folderStat(f){const st=S.photoStats&&S.photoStats[f.id];const link=`<a 
   const p=[st.photos+' photo'+(st.photos===1?'':'s')];if(st.videos)p.push(st.videos+' video'+(st.videos===1?'':'s'));if(st.subfolders)p.push('incl. '+st.subfolders+' subfolder'+(st.subfolders===1?'':'s'));if(st.tooBig)p.push(st.tooBig+' video'+(st.tooBig===1?'':'s')+' too large (over 300 MB) – skipped');
   const ck=S.photoChecked?' · checked '+fmtTime(new Date(S.photoChecked)):'';return esc(p.join(' · ')+ck)+' · '+link}
 function renderSettings(){
+  setTimeout(msStatus,0);
   const D=draft(),st=D.settings,L=!S.unlocked,cals=S.calendars;
   const selCal=c=>Array.isArray(st.calendars)?st.calendars.indexOf(c.id)>=0:!!c.selected;
   const link=dev.demo?'':location.origin+location.pathname+'#connect='+encodeURIComponent(btoa(JSON.stringify({api:dev.api,key:dev.key})));
@@ -1301,6 +1371,8 @@ function renderSettings(){
     <label class="row wideonly"><span>Full screen<small>Hides the status bar on iPad. Switches on with the next tap; iOS may exit it if you swipe up or switch apps.</small></span><input type="checkbox" class="sw" data-dev="fullscreen" ${dev.fullscreen?'checked':''}></label>
     <label class="row wideonly"><span>Start slideshow after</span><select data-dev="idleMin">${[1,2,3,5,10,15,30].map(n=>opt(n,n+' min idle',dev.idleMin)).join('')}</select></label>
     <label class="row"><span>Theme</span><select data-dev="theme">${opt('auto','Match device',dev.theme)}${opt('light','Light',dev.theme)}${opt('dark','Dark',dev.theme)}</select></label>
+    <label class="row wideonly"><span>Save photos &amp; videos on this device<small id="msStat">Checking…</small></span><input type="checkbox" class="sw" data-dev="offline" ${dev.offline!==false?'checked':''}></label>
+    <div class="row wideonly"><span>Saved copies<small>Deletes them; they download again from Google Drive</small></span><button class="btn" data-act="ms-clear">Clear</button></div>
     <div class="row"><span>App version<small>${(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'Home Screen app':'Browser'}</small></span><b>v${APP_VERSION}</b></div>
     <div class="row wideonly"><span>Preview the slideshow<small>Tap the photo to come back</small></span><button class="btn" data-act="preview">Show</button></div>
     <div class="fld wideonly" style="padding-bottom:6px"><span>Preview a weather scene</span><div class="chips">${PREVIEWS.map((x,i)=>`<button type="button" data-act="pv-wx" data-i="${i}">${x[0]}</button>`).join('')}</div></div>
@@ -1369,7 +1441,7 @@ async function drawQR(text){
 }
 $('#setBody').addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset.dev){dev[t.dataset.dev]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.dev==='fullscreen'){if(t.checked&&!canFS())toast('This device doesn\'t support full screen for web apps');else if(t.checked)setTimeout(goFS,0);else if(inFS()){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}}if(t.dataset.dev==='idleMin')dev.idleMin=+t.value;saveDev();applyTheme();keepAwake();return}
+  if(t.dataset.dev){dev[t.dataset.dev]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.dev==='fullscreen'){if(t.checked&&!canFS())toast('This device doesn\'t support full screen for web apps');else if(t.checked)setTimeout(goFS,0);else if(inFS()){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}}if(t.dataset.dev==='idleMin')dev.idleMin=+t.value;saveDev();if(t.dataset.dev==='offline'){if(t.checked){msPersist();syncMedia()}else MS.gen++,MS.busy=false;msStatus()}applyTheme();keepAwake();return}
   if(t.dataset.calname!=null){const D=draft();D.settings.calNames=Object.assign({},D.settings.calNames||{});const v=t.value.trim();if(v)D.settings.calNames[t.dataset.calname]=v;else delete D.settings.calNames[t.dataset.calname];markDirty();return}
   if(t.dataset.cal){const D=draft();if(!Array.isArray(D.settings.calendars))D.settings.calendars=(S.calendars||[]).filter(c=>c.selected).map(c=>c.id);D.settings.calendars=D.settings.calendars.filter(x=>x!==t.dataset.cal);if(t.checked)D.settings.calendars.push(t.dataset.cal);markDirty();return}
   if(t.dataset.fol){draft().settings.photoFolders[+t.dataset.fol].enabled=t.checked;markDirty();return}
@@ -1390,6 +1462,7 @@ $('#setBody').addEventListener('click',async e=>{
     try{const r=await api('saveSettings',{pin:S.pin,settings:S.settings,people:S.people,newPin:np});S.pin=np;S.settings=r.settings;S.people=r.people;toast('PIN changed');renderSettings();$('#pinMsg').textContent='Saved. Use this PIN to unlock settings and connect phones.'}
     catch(err){msg.textContent='Couldn\'t save: '+err.message;b.disabled=false}
   }
+  else if(a==='ms-clear'){b.disabled=true;MS.gen++;MS.busy=false;try{await caches.delete(MS.name)}catch(e){}MS.have.clear();MS.full=false;photoCache.clear();toast('Saved copies cleared');msStatus();b.disabled=false;setTimeout(syncMedia,3000)}
   else if(a==='gal-open'){openGallery()}
   else if(a==='gal-add'){if(!galFolder()){toast('Add a photo folder first');return}$('#galFile').click()}
   else if(a==='refresh-photos'){b.disabled=true;try{setPhotos(await api('refreshPhotos'));toast('Photos updated');renderSettings()}catch(err){toast(err.message);b.disabled=false}}
@@ -1580,6 +1653,7 @@ function boot(){
   if(booted)return;booted=true;
   demoBanner();tick();setInterval(tick,1000);setView(isPhone()?'list':'dash');loadCalendars();
   addEventListener('resize',()=>{const v=$('#grid').dataset.view;if(isPhone()&&v==='dash')setView('list');else if(v==='cal')drawCal(CV.cache.get(cvKey()))});
+  if(msOn())msPersist();
   refreshState().then(()=>{loadWeather();loadEvents();loadPhotos().then(tileLoop)});
   renderList();renderAgenda();renderWeather();
   setInterval(()=>{if(document.visibilityState==='visible'&&!S.pending.size&&!S.busy)refreshState()},20000);
